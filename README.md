@@ -3,7 +3,8 @@
 Two ways to use the Aurora design:
 
 - **`browser/`**: Aurora as its own desktop browser (Mac and Windows). See [browser/README.md](browser/README.md).
-- **`extension/`**: just the new tab page, as an extension inside Chrome (below).
+- **`vivaldi/`**: the Aurora look for the Vivaldi browser. See [vivaldi/README.md](vivaldi/README.md).
+- **`extension/`**: just the new tab page, as an extension inside Chrome or Vivaldi (below).
 
 ## Aurora New Tab (Chrome extension)
 

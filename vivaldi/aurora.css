@@ -1,0 +1,258 @@
+/*
+  Aurora for Vivaldi
+  Dark glass, roomy and round: the Aurora look applied to Vivaldi's own interface.
+
+  Pick your accent: change the two colours below (main + second glow).
+    Electric blue  #4d9dff  #7b5cff   (default)
+    Violet         #a58bff  #ff5fa8
+    Mint           #3ee0b5  #4d9dff
+    Coral          #ff8a6b  #ffc247
+    Pink           #ff6fb0  #a58bff
+    Amber          #ffc247  #ff8a6b
+  Save the file, then restart Vivaldi to see the change.
+*/
+
+#browser {
+  --aurora-accent: #4d9dff;
+  --aurora-accent2: #7b5cff;
+
+  --aurora-base: #06080f;
+  --aurora-ink: #eef1f8;
+  --aurora-muted: #a9b3ca;
+  --aurora-glass: rgba(20, 25, 42, .55);
+  --aurora-glass-strong: rgba(16, 20, 34, .94);
+  --aurora-line: rgba(255, 255, 255, .08);
+  --aurora-radius: 12px;
+  --aurora-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, Roboto, sans-serif;
+
+  /* Vivaldi's own theme colours, overridden so every built-in part follows Aurora */
+  --colorBg: #0c1020 !important;
+  --colorBgDark: #080b16 !important;
+  --colorBgDarker: #05070e !important;
+  --colorBgLight: #141a2e !important;
+  --colorBgLighter: #1b2238 !important;
+  --colorBgLightIntense: #202842 !important;
+  --colorBgIntense: #0a0e1c !important;
+  --colorBgAlpha: rgba(12, 16, 32, .8) !important;
+  --colorBgAlphaHeavy: rgba(12, 16, 32, .9) !important;
+  --colorBgAlphaHeavier: rgba(12, 16, 32, .95) !important;
+  --colorBgAlphaBlur: rgba(12, 16, 32, .7) !important;
+  --colorFg: var(--aurora-ink) !important;
+  --colorFgIntense: #ffffff !important;
+  --colorFgFaded: var(--aurora-muted) !important;
+  --colorFgFadedMore: rgba(238, 241, 248, .45) !important;
+  --colorFgFadedMost: rgba(238, 241, 248, .3) !important;
+  --colorBorder: var(--aurora-line) !important;
+  --colorBorderSubtle: rgba(255, 255, 255, .05) !important;
+  --colorBorderIntense: rgba(255, 255, 255, .14) !important;
+  --colorAccentBg: transparent !important;
+  --colorAccentBgDark: rgba(255, 255, 255, .04) !important;
+  --colorAccentBgAlpha: rgba(255, 255, 255, .06) !important;
+  --colorAccentBgAlphaHeavy: rgba(255, 255, 255, .1) !important;
+  --colorAccentFg: var(--aurora-ink) !important;
+  --colorHighlightBg: var(--aurora-accent) !important;
+  --colorHighlightBgAlpha: color-mix(in srgb, var(--aurora-accent) 35%, transparent) !important;
+  --colorHighlightBgDark: color-mix(in srgb, var(--aurora-accent) 80%, black) !important;
+  --colorHighlightFg: #06080f !important;
+  --radius: var(--aurora-radius) !important;
+  --radiusHalf: 8px !important;
+  --radiusRound: 999px !important;
+
+  font-family: var(--aurora-font) !important;
+  color: var(--aurora-ink);
+  background:
+    radial-gradient(1100px 700px at 0% 0%, color-mix(in srgb, var(--aurora-accent) 24%, transparent), transparent 62%),
+    radial-gradient(900px 640px at 100% 100%, color-mix(in srgb, var(--aurora-accent2) 18%, transparent), transparent 60%),
+    var(--aurora-base) !important;
+}
+
+/* Let the aurora gradient show through the frame */
+#browser #header,
+#browser #titlebar,
+#browser #main,
+#browser .inner,
+#browser .tabbar-wrapper,
+#browser #tabs-tabbar-container,
+#browser .mainbar,
+#browser .toolbar-mainbar,
+#browser footer#footer,
+#browser .toolbar-statusbar,
+#browser #panels-container,
+#browser #switch {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ---------- tabs (top, side or bottom) ---------- */
+#browser .tab-position .tab {
+  border-radius: var(--aurora-radius) !important;
+  background: transparent !important;
+  color: var(--aurora-muted) !important;
+  box-shadow: none !important;
+  transition: background-color .15s, color .15s, box-shadow .15s;
+}
+#browser .tab-position .tab:not(.active):hover {
+  background: rgba(255, 255, 255, .06) !important;
+  color: var(--aurora-ink) !important;
+}
+#browser .tab-position .tab.active {
+  color: var(--aurora-ink) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--aurora-accent) 22%, rgba(255, 255, 255, .06)), rgba(255, 255, 255, .06)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 6px 18px rgba(0, 0, 0, .3) !important;
+}
+#browser .tab.active::after,
+#browser .tab.active::before { background: transparent !important; }
+#browser .tab .title { font-weight: 500; letter-spacing: .1px; }
+#browser .tab.active .title { font-weight: 600; }
+#browser .tab .favicon { filter: none !important; }
+#browser .tab .close { border-radius: 8px !important; }
+#browser .tab .close:hover { background: rgba(255, 255, 255, .12) !important; }
+#browser .tab-indicator { background: var(--aurora-accent) !important; }
+#browser .tab-position.colored .stack-counter { background: var(--aurora-accent) !important; color: #06080f !important; }
+#browser .newtab button,
+#browser .tabbar-workspace-button {
+  border-radius: 10px !important;
+  color: var(--aurora-muted) !important;
+}
+#browser .newtab button:hover,
+#browser .tabbar-workspace-button:hover { background: rgba(255, 255, 255, .08) !important; color: var(--aurora-ink) !important; }
+
+/* Side tabs: a glass sidebar like the Aurora mocks */
+#browser:is(.tabs-left, .tabs-right) #tabs-tabbar-container {
+  background: rgba(10, 13, 24, .35) !important;
+  border-radius: 18px !important;
+  margin: 6px !important;
+  padding-top: 6px !important;
+  box-shadow: inset 0 0 0 1px var(--aurora-line) !important;
+}
+
+/* ---------- address bar: the Aurora pill ---------- */
+#browser .toolbar-mainbar .UrlBar-AddressField {
+  flex: 0 1 680px !important;
+  margin-inline: auto !important;
+  height: 34px !important;
+  border-radius: 999px !important;
+  background: var(--aurora-glass) !important;
+  border: 1px solid var(--aurora-line) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+  color: var(--aurora-ink) !important;
+  transition: border-color .15s, box-shadow .2s;
+}
+#browser .toolbar-mainbar .UrlBar-AddressField:hover {
+  border-color: color-mix(in srgb, var(--aurora-accent) 45%, rgba(255, 255, 255, .1)) !important;
+}
+#browser .toolbar-mainbar .UrlBar-AddressField:focus-within {
+  border-color: var(--aurora-accent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--aurora-accent) 40%, transparent), 0 0 28px color-mix(in srgb, var(--aurora-accent) 30%, transparent) !important;
+}
+#browser .UrlBar-AddressField input,
+#browser #urlFieldInput { color: var(--aurora-ink) !important; font-family: var(--aurora-font) !important; }
+#browser .UrlBar-SearchField,
+#browser .SearchField {
+  height: 34px !important;
+  border-radius: 999px !important;
+  background: var(--aurora-glass) !important;
+  border: 1px solid var(--aurora-line) !important;
+}
+#browser .UrlFragment-Wrapper--ShouldHighlight {
+  --HighlightColor: var(--aurora-ink);
+  --LowlightColor: var(--aurora-muted);
+}
+
+/* Loading: a thin moving light along the bottom of the pill */
+#browser .toolbar-insideinput > .pageload > div {
+  background: linear-gradient(90deg, transparent, var(--aurora-accent), #fff, var(--aurora-accent), transparent) !important;
+  opacity: .9;
+}
+
+/* Toolbar buttons: soft round hovers */
+#browser .toolbar .button-toolbar > button,
+#browser .toolbar .ToolbarButton-Button {
+  border-radius: 10px !important;
+  color: var(--aurora-muted) !important;
+  background: transparent !important;
+}
+#browser .toolbar .button-toolbar > button:not([disabled]):hover,
+#browser .toolbar .ToolbarButton-Button:not([disabled]):hover {
+  background: rgba(255, 255, 255, .08) !important;
+  color: var(--aurora-ink) !important;
+}
+#browser .toolbar .button-toolbar > button.button-pressed { color: var(--aurora-accent) !important; }
+
+/* ---------- the page: rounded, floating on the glass ---------- */
+#browser:not(.fullscreen) #webpage-stack {
+  margin: 0 8px 8px 4px !important;
+  border-radius: var(--aurora-radius) !important;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 18px 50px rgba(0, 0, 0, .5) !important;
+}
+#browser:not(.fullscreen) #webview-container,
+#browser:not(.fullscreen) .webpageview { border-radius: var(--aurora-radius) !important; }
+
+/* Split view (Tab Tiling): the tile you're using glows */
+#browser .webpageview.tiled { border-radius: var(--aurora-radius) !important; overflow: hidden; }
+#browser .webpageview.tiled.active {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--aurora-accent) 80%, transparent), 0 0 30px color-mix(in srgb, var(--aurora-accent) 30%, transparent) !important;
+}
+
+/* ---------- side panel ---------- */
+#browser #panels-container .panel-group {
+  background: var(--aurora-glass) !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--aurora-line) !important;
+  overflow: hidden;
+}
+#browser #switch button { border-radius: 10px !important; }
+#browser #switch button:hover { background: rgba(255, 255, 255, .08) !important; }
+#browser #switch .button-toolbar.active button,
+#browser #switch > button.active { color: var(--aurora-accent) !important; background: color-mix(in srgb, var(--aurora-accent) 14%, transparent) !important; }
+
+/* ---------- popups, menus, suggestions ---------- */
+#browser .button-popup,
+#browser .OmniDropdown,
+#browser .WorkspacePopup,
+#browser .find-in-page-wrapper,
+.menu,
+.context-menu {
+  background: var(--aurora-glass-strong) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .1) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55) !important;
+}
+#browser .OmniDropdown { overflow: hidden; }
+#browser .OmniDropdown .OmniLinkItem--Selected,
+#browser .OmniDropdown [aria-selected="true"] {
+  background: color-mix(in srgb, var(--aurora-accent) 18%, rgba(255, 255, 255, .04)) !important;
+  border-radius: 10px;
+}
+#browser .find-in-page-wrapper { margin: 8px; }
+
+/* Status bar: quiet */
+#browser .StatusInfo-Content {
+  background: var(--aurora-glass-strong) !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--aurora-line) !important;
+}
+
+/* Bookmarks bar, if you use it */
+#browser .bookmark-bar { background: transparent !important; border: 0 !important; }
+#browser .bookmark-bar button { border-radius: 9px !important; color: var(--aurora-muted) !important; }
+#browser .bookmark-bar button:hover { background: rgba(255, 255, 255, .07) !important; color: var(--aurora-ink) !important; }
+
+/* Thin overlay scrollbars in the interface */
+#browser ::-webkit-scrollbar { width: 8px; height: 8px; }
+#browser ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .14); border-radius: 8px; }
+#browser ::-webkit-scrollbar-track { background: transparent; }
+
+/* Windows window buttons blend in */
+#browser.win .window-buttongroup button { background: transparent !important; color: var(--aurora-muted) !important; }
+#browser.win .window-buttongroup button:hover { background: rgba(255, 255, 255, .08) !important; color: var(--aurora-ink) !important; }
+#browser.win .window-buttongroup button.window-close:hover { background: #e5484d !important; color: #fff !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #browser * { transition: none !important; }
+}
