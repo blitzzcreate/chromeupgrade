@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Aurora Theme",
+  "version": "1.0.0",
+  "description": "Dark glass Aurora colours for Chrome's tabs, toolbar and address bar.",
+  "theme": {
+    "images": {
+      "theme_frame": "images/frame.png"
+    },
+    "colors": {
+      "frame": [6, 8, 15],
+      "frame_inactive": [8, 10, 18],
+      "frame_incognito": [12, 8, 24],
+      "frame_incognito_inactive": [10, 8, 20],
+      "background_tab": [10, 13, 24],
+      "background_tab_inactive": [10, 13, 24],
+      "toolbar": [17, 22, 38],
+      "tab_text": [238, 241, 248],
+      "tab_background_text": [169, 179, 202],
+      "tab_background_text_inactive": [130, 140, 165],
+      "toolbar_text": [238, 241, 248],
+      "toolbar_button_icon": [169, 179, 202],
+      "bookmark_text": [200, 208, 226],
+      "omnibox_background": [9, 12, 22],
+      "omnibox_text": [238, 241, 248],
+      "button_background": [0, 0, 0, 0],
+      "ntp_background": [6, 8, 15],
+      "ntp_text": [238, 241, 248],
+      "ntp_link": [77, 157, 255]
+    },
+    "tints": {
+      "buttons": [0.6, 0.2, 0.8]
+    },
+    "properties": {
+      "ntp_background_alignment": "bottom"
+    }
+  }
+}

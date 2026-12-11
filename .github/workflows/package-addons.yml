@@ -5,6 +5,7 @@ on:
     paths:
       - 'vivaldi/**'
       - 'extension/**'
+      - 'chrome-theme/**'
       - '.github/workflows/package-addons.yml'
   workflow_dispatch:
 
@@ -22,12 +23,14 @@ jobs:
       - uses: actions/checkout@v5
       - name: Zip
         run: |
-          mkdir -p out/Aurora-Vivaldi out/Aurora-NewTab
+          mkdir -p out/Aurora-Vivaldi out/Aurora-NewTab out/Aurora-Theme
           cp vivaldi/aurora.css vivaldi/README.md out/Aurora-Vivaldi/
           cp -r extension/. out/Aurora-NewTab/
+          cp -r chrome-theme/. out/Aurora-Theme/
           cd out
           zip -qr Aurora-Vivaldi.zip Aurora-Vivaldi
           zip -qr Aurora-NewTab.zip Aurora-NewTab
+          zip -qr Aurora-Theme.zip Aurora-Theme
       - name: Publish to the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,4 +38,4 @@ jobs:
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --target "$GITHUB_SHA" --prerelease --title "Aurora (latest build)" \
               --notes "Newest Aurora downloads." || true
-          gh release upload latest out/Aurora-Vivaldi.zip out/Aurora-NewTab.zip --clobber
+          gh release upload latest out/Aurora-Vivaldi.zip out/Aurora-NewTab.zip out/Aurora-Theme.zip --clobber

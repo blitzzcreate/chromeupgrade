@@ -4,6 +4,7 @@ Two ways to use the Aurora design:
 
 - **`browser/`**: Aurora as its own desktop browser (Mac and Windows). See [browser/README.md](browser/README.md).
 - **`vivaldi/`**: the Aurora look for the Vivaldi browser. See [vivaldi/README.md](vivaldi/README.md).
+- **`chrome-theme/`**: Aurora colours for Chrome's tabs and toolbar. Download [Aurora-Theme.zip](https://github.com/blitzzcreate/chromeupgrade/releases/download/latest/Aurora-Theme.zip), extract it, and load it like the extension below (Load unpacked).
 - **`extension/`**: just the new tab page, as an extension inside Chrome or Vivaldi (below).
 
 ## Aurora New Tab (Chrome extension)
