@@ -26,7 +26,7 @@ jobs:
           mkdir -p out/Aurora-Vivaldi out/Aurora-NewTab out/Aurora-Theme
           cp vivaldi/aurora.css vivaldi/README.md out/Aurora-Vivaldi/
           cp -r extension/. out/Aurora-NewTab/
-          cp -r chrome-theme/. out/Aurora-Theme/
+          cp -r chrome-theme/manifest.json chrome-theme/images out/Aurora-Theme/
           cd out
           zip -qr Aurora-Vivaldi.zip Aurora-Vivaldi
           zip -qr Aurora-NewTab.zip Aurora-NewTab
