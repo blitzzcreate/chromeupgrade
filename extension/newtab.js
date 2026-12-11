@@ -1,8 +1,12 @@
-/* Aurora New Tab */
+/* Aurora New Tab: clock, arc of light, one search box for apps and the web,
+   your own apps dock, and widgets on a grid, in a Home mode and a Work mode. */
 (() => {
-  const $ = (sel) => document.querySelector(sel);
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   // In Chrome this is the extension API; in the Aurora browser the app provides the same calls.
   const api = typeof chrome !== 'undefined' && chrome.storage ? chrome : (window.auroraChrome || {});
+  const A = (window.Aurora = window.Aurora || {});
+  A.types = A.types || {};
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const ACCENTS = [
@@ -14,10 +18,15 @@
     ['Amber', '#ffc247', '#ff8a6b'],
   ];
   const ASK_URL = 'https://claude.ai/new?q=%s';
-  const FOCUS_MINUTES = 25;
   const WEATHER_MAX_AGE = 30 * 60 * 1000;
+  // Widgets sit on one grid: a cell is 84px with a 14px gap. Sizes are columns × rows.
+  const PITCH = 98, GAP = 14, TOP = 78;
+  const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
-  const state = { accent: 0, mode: 'search', loc: null, weather: null, focusEnd: 0, playing: null, statusOpen: false };
+  const state = {
+    accent: 0, search: 'search', loc: null, weather: null, playing: null, closed: [],
+    data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
+  };
 
   /* ---------- storage ---------- */
   const store = {
@@ -29,15 +38,31 @@
       if (api.storage) api.storage[area].set(obj);
     },
   };
+  let saveTimer = 0;
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    state.lastSaved = JSON.stringify(state.data);
+    store.set('local', { aurora: state.data });
+  }
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 250);
+  }
+  window.addEventListener('pagehide', () => { if (saveTimer) flush(); });
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const cur = () => state.data[state.data.current];
 
   /* ---------- small DOM helpers ---------- */
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null || v === false) continue;
       if (k === 'class') node.className = v;
       else if (k === 'text') node.textContent = v;
+      else if (k === 'value') node.value = v;
       else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-      else node.setAttribute(k, v);
+      else node.setAttribute(k, v === true ? '' : v);
     }
     for (const c of [].concat(children)) if (c) node.append(c);
     return node;
@@ -48,20 +73,291 @@
     if (text) node.textContent = text;
     return node;
   }
-  // Static icons only: never pass page or tab text through here.
+  // Static icons only: never pass page, tab or user text through here.
   function icon(paths, size = 18, stroke = 'currentColor') {
     const s = svg('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
     s.innerHTML = paths;
     return s;
   }
   const ICON = {
-    cloud: '<circle cx="8" cy="8" r="3"/><path d="M7 19h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5 1.5A3.3 3.3 0 0 0 7 19z"/>',
+    cloud: '<path d="M7 18.5h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 7 18.5z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+    moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+    partly: '<path d="M8.5 3.5v1.3M3.9 5.4l.9.9M2.5 10h1.3M12.6 5.4l-.9.9"/><path d="M5.6 12.2A3.6 3.6 0 1 1 11.9 9"/><path d="M8.5 20h9a3.5 3.5 0 0 0 .3-7 4.8 4.8 0 0 0-9.2 1.1A3 3 0 0 0 8.5 20z"/>',
+    rain: '<path d="M7 15h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.8 8.3 3.4 3.4 0 0 0 7 15z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>',
+    snow: '<path d="M7 14h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.8 7.3 3.4 3.4 0 0 0 7 14z"/><path d="M8 18h.01M12 20h.01M16 18h.01M10 21.5h.01M14 21.5h.01" stroke-width="2.6"/>',
+    storm: '<path d="M7 14h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.8 7.3 3.4 3.4 0 0 0 7 14z"/><path d="M12.5 14.5l-2 3.5h3l-2 3.5"/>',
+    fog: '<path d="M4 9h16M6 13h12M4 17h16"/>',
     pin: '<path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
     history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4.5v4h4M12 8v4l3 2"/>',
+    home: '<path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+    work: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+    pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="2.6"/>',
+    reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4 4v4.5h4.5"/>',
+    skip: '<path d="M6 5.5v13l9-6.5zM18 5.5v13"/>',
+    todo: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+    note: '<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/>',
+    timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.5 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.5-3.6-8.5s1.1-5.9 3.6-8.5z"/>',
+    calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
+    flag: '<path d="M5.5 21V4.5M5.5 5h11l-2 4 2 4h-11"/>',
+    folder: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+    trash: '<path d="M4.5 7h15M9.5 7V5h5v2M6.5 7l1 12.5h9l1-12.5"/>',
+    pencil: '<path d="M4.5 19.5l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3l-10 10z"/>',
+    open: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/>',
+    dock: '<rect x="3.5" y="14" width="17" height="6" rx="2.5"/><path d="M12 4v7M8.5 7.5L12 11l3.5-3.5"/>',
   };
-  const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const fmtTime = (d, opts = {}) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...opts });
   const favicon = (url, size = 64) =>
     api.runtime && api.runtime.id ? api.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=${size}`) : '';
+  const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+  /* ---------- links and app names ---------- */
+  function looksLikeUrl(text) {
+    if (/\s/.test(text)) return false;
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^localhost(:\d+)?(\/|$)/i.test(text) || /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text);
+  }
+  function normalizeUrl(text) {
+    text = (text || '').trim();
+    if (!text || !looksLikeUrl(text)) return '';
+    const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text
+      : `${/^(localhost|\d{1,3}(\.\d{1,3}){3})/i.test(text) ? 'http' : 'https'}://${text}`;
+    try {
+      const u = new URL(full);
+      return /^https?:$/.test(u.protocol) ? u.href : '';
+    } catch { return ''; }
+  }
+  const SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'gov', 'ac', 'edu']);
+  function nameFromUrl(url) {
+    const parts = hostOf(url).split('.').filter(Boolean);
+    if (!parts.length) return '';
+    let i = Math.max(0, parts.length - 2);
+    if (i > 0 && SECOND_LEVEL.has(parts[i]) && parts[i + 1] && parts[i + 1].length === 2) i -= 1;
+    const word = /^\d+$/.test(parts[parts.length - 1]) ? parts.join('.') : parts[i];
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }
+  // Tab titles are long ("Inbox (3) - me - Gmail"); keep the site's own short name when there is one.
+  function nameFromTitle(title, url) {
+    const bits = (title || '').split(/\s+[-|·—–]\s+/).map((s) => s.trim()).filter(Boolean);
+    const last = bits[bits.length - 1];
+    return last && last.length <= 18 ? last : nameFromUrl(url);
+  }
+  function hueOf(text) {
+    let h = 0;
+    for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return h;
+  }
+
+  /* ---------- app icons ---------- */
+  // Chrome answers for any site, with a plain globe when it has no icon yet;
+  // spot that globe so the tile shows the app's initial instead.
+  let defaultSig = null;
+  function iconSig(img) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      c.getContext('2d').drawImage(img, 0, 0, 16, 16);
+      return c.toDataURL();
+    } catch { return ''; }
+  }
+  function isDefaultIcon(img) {
+    if (!defaultSig) {
+      defaultSig = new Promise((resolve) => {
+        const ref = new Image();
+        ref.onload = () => resolve(iconSig(ref));
+        ref.onerror = () => resolve('');
+        ref.src = favicon('https://aurora-no-icon.invalid/', 64);
+      });
+    }
+    return defaultSig.then((ref) => { const s = iconSig(img); return !!ref && !!s && ref === s; });
+  }
+  function loadImg(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const t = setTimeout(() => resolve(null), 6000);
+      img.onload = () => { clearTimeout(t); resolve(img); };
+      img.onerror = () => { clearTimeout(t); resolve(null); };
+      img.src = src;
+    });
+  }
+  // Find the best icon for an app once, then remember it on the app:
+  // the site's home-screen icon, then Chrome's own favicon, then Google's favicon service.
+  const resolving = new Map();
+  function resolveIcon(url) {
+    if (resolving.has(url)) return resolving.get(url);
+    const job = (async () => {
+      let u;
+      try { u = new URL(url); } catch { return { kind: 'none' }; }
+      for (const name of ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png']) {
+        const src = `${u.origin}/${name}`;
+        const img = await loadImg(src);
+        if (img && img.naturalWidth >= 57 && Math.abs(img.naturalWidth - img.naturalHeight) <= 2) return { kind: 'touch', src };
+      }
+      const fav = favicon(url, 64);
+      if (fav) {
+        const img = await loadImg(fav);
+        if (img && !(await isDefaultIcon(img))) return { kind: 'fav' };
+      }
+      const s2 = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=128`;
+      const img = await loadImg(s2);
+      if (img && img.naturalWidth >= 32) return { kind: 'img', src: s2 };
+      return { kind: 'none' };
+    })();
+    resolving.set(url, job);
+    return job;
+  }
+  function paintTile(tile, app) {
+    const ic = app.icon;
+    tile.classList.remove('has-img', 'touch');
+    tile.querySelectorAll('img').forEach((i) => i.remove());
+    const src = !ic ? favicon(app.url, 64) : ic.kind === 'fav' ? favicon(app.url, 64) : ic.kind === 'none' ? '' : ic.src;
+    if (!src) return;
+    const img = el('img', { alt: '', src, draggable: 'false', referrerpolicy: 'no-referrer' });
+    img.addEventListener('load', async () => {
+      if (!ic && (await isDefaultIcon(img))) { img.remove(); return; }
+      tile.classList.add('has-img');
+      if (ic && ic.kind === 'touch') tile.classList.add('touch');
+    });
+    img.addEventListener('error', () => img.remove());
+    tile.append(img);
+  }
+  function appIcon(app, { persist = true } = {}) {
+    const tile = el('span', { class: 'tile' });
+    tile.style.setProperty('--hue', hueOf(hostOf(app.url) || app.name || ''));
+    tile.append(el('span', { class: 'letter', text: (app.name || '?').trim().charAt(0).toUpperCase() || '?' }));
+    paintTile(tile, app);
+    if (!app.icon && /^https?:/.test(app.url)) {
+      resolveIcon(app.url).then((ic) => {
+        if (persist && app.url) { app.icon = ic; save(); }
+        paintTile(tile, { ...app, icon: ic });
+      });
+    }
+    return tile;
+  }
+
+  /* ---------- popovers, menus, toast ---------- */
+  const pop = { node: null, anchor: null, onClose: null };
+  function openPop(anchor, content, { cls = '', label = '', onClose } = {}) {
+    closePop();
+    const node = el('div', { class: `pop glass ${cls}`, role: 'dialog', 'aria-label': label || undefined }, content);
+    document.body.append(node);
+    Object.assign(pop, { node, anchor, onClose });
+    anchor.setAttribute('aria-expanded', 'true');
+    placePop();
+    return node;
+  }
+  function placePop() {
+    const { node, anchor } = pop;
+    if (!node) return;
+    const r = anchor.getBoundingClientRect();
+    const w = node.offsetWidth, h = node.offsetHeight;
+    const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), innerWidth - w - 12);
+    let top = r.bottom + 10;
+    if (top + h > innerHeight - 8) top = r.top - h - 10;
+    node.style.left = `${left}px`;
+    node.style.top = `${Math.max(8, top)}px`;
+  }
+  function closePop() {
+    if (!pop.node) return;
+    pop.node.remove();
+    pop.anchor.setAttribute('aria-expanded', 'false');
+    const done = pop.onClose;
+    Object.assign(pop, { node: null, anchor: null, onClose: null });
+    if (done) done();
+  }
+  const popOpenFor = (anchor) => pop.node && pop.anchor === anchor;
+  document.addEventListener('pointerdown', (e) => {
+    if (pop.node && !pop.node.contains(e.target) && !pop.anchor.contains(e.target)) closePop();
+  }, true);
+
+  // items: { label, icon, action, danger } | { label, choices: [[value, label]], swatch, get, set } | 'sep'
+  function menuNode(items) {
+    const box = el('div', { class: 'menu', role: 'menu' });
+    for (const it of items) {
+      if (it === 'sep') { box.append(el('div', { class: 'menu-sep', role: 'separator' })); continue; }
+      if (it.choices) {
+        const now = it.get();
+        const seg = el('div', { class: `seg${it.swatch ? ' swatches' : ''}`, role: 'group', 'aria-label': it.label });
+        for (const [v, l] of it.choices) {
+          seg.append(el('button', {
+            type: 'button', class: v === now ? 'on' : '', 'aria-pressed': String(v === now), 'aria-label': l, title: l,
+            onclick: () => { it.set(v); closePop(); },
+          }, it.swatch ? el('i', { class: `sw sw-${v}` }) : el('span', { text: l })));
+        }
+        box.append(el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: it.label }), seg]));
+        continue;
+      }
+      box.append(el('button', {
+        type: 'button', role: 'menuitem', class: `menu-item${it.danger ? ' danger' : ''}`,
+        onclick: () => { closePop(); it.action(); },
+      }, [it.icon ? icon(it.icon, 16) : el('span', { class: 'menu-gap' }), el('span', { text: it.label })]));
+    }
+    return box;
+  }
+  function openMenu(anchor, items) {
+    if (popOpenFor(anchor)) return closePop();
+    const node = openPop(anchor, menuNode(items), { cls: 'menu-pop', label: 'Options' });
+    const first = $('button', node);
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  let toastTimer = 0;
+  function toast(text, action) {
+    const t = $('#toast');
+    t.replaceChildren(el('span', { text }));
+    if (action) t.append(el('button', { type: 'button', class: 'toast-btn', text: action.label, onclick: () => { t.hidden = true; action.run(); } }));
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 3500);
+  }
+
+  /* ---------- add or edit an app ---------- */
+  function openAddApp(anchor, { app, title = 'Add an app', saveLabel = 'Add', onSave }) {
+    if (popOpenFor(anchor)) return closePop();
+    let nameTouched = !!app;
+    let timer = 0;
+    const preview = el('span', { class: 'preview' });
+    const link = el('input', { type: 'text', placeholder: 'Paste a link, like notion.so', 'aria-label': 'Link', value: app ? app.url : '', autocomplete: 'off', spellcheck: 'false' });
+    const name = el('input', { type: 'text', placeholder: 'Name', 'aria-label': 'Name', value: app ? app.name : '', autocomplete: 'off', maxlength: 40 });
+    const err = el('div', { class: 'form-err', role: 'alert' });
+    const paint = () => {
+      const url = normalizeUrl(link.value);
+      if (!nameTouched) name.value = url ? nameFromUrl(url) : '';
+      const same = app && app.url === url;
+      preview.replaceChildren(appIcon({ name: name.value || '+', url: url || 'about:blank', icon: same ? app.icon : undefined }, { persist: false }));
+    };
+    link.addEventListener('input', () => { err.textContent = ''; clearTimeout(timer); timer = setTimeout(paint, 250); });
+    name.addEventListener('input', () => { nameTouched = !!name.value; paint(); });
+    const form = el('form', {
+      class: 'app-form',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const url = normalizeUrl(link.value);
+        if (!url) { err.textContent = 'That doesn’t look like a link.'; link.focus(); return; }
+        const keepIcon = app && app.url === url && app.icon;
+        onSave({ name: name.value.trim() || nameFromUrl(url), url, icon: keepIcon || undefined });
+        closePop();
+      },
+    }, [
+      el('div', { class: 'pop-title', text: title }),
+      el('div', { class: 'app-form-row' }, [preview, el('div', { class: 'app-form-fields' }, [link, name])]),
+      err,
+      el('div', { class: 'pop-actions' }, [
+        el('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: closePop }),
+        el('button', { type: 'submit', class: 'btn', text: saveLabel }),
+      ]),
+    ]);
+    paint();
+    openPop(anchor, form, { cls: 'app-pop', label: title });
+    link.focus();
+  }
 
   /* ---------- accent ---------- */
   function applyAccent(i) {
@@ -69,13 +365,13 @@
     const [, a, b] = ACCENTS[i];
     document.documentElement.style.setProperty('--accent', a);
     document.documentElement.style.setProperty('--accent2', b);
-    document.querySelectorAll('.swatch').forEach((s, k) => s.setAttribute('aria-pressed', String(k === i)));
+    $$('.swatch').forEach((s, k) => s.setAttribute('aria-pressed', String(k === i)));
     renderSky();
   }
   function buildAccents() {
     const box = $('#accents');
     ACCENTS.forEach(([name, c], i) => {
-      const b = el('button', { class: 'swatch', type: 'button', 'aria-label': `${name} accent`, 'aria-pressed': 'false', onclick: () => { applyAccent(i); store.set('sync', { accent: i }); } }, el('i'));
+      const b = el('button', { class: 'swatch', type: 'button', 'aria-label': `${name} accent`, title: name, 'aria-pressed': 'false', onclick: () => { applyAccent(i); store.set('sync', { accent: i }); } }, el('i'));
       b.style.setProperty('--c', c);
       box.append(b);
     });
@@ -157,86 +453,7 @@
     document.documentElement.style.setProperty('--glow-y', `${(ly / h) * 100}%`);
   }
 
-  /* ---------- search ---------- */
-  function looksLikeUrl(text) {
-    if (/\s/.test(text)) return false;
-    return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^localhost(:\d+)?(\/|$)/i.test(text) || /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text);
-  }
-  function setMode(mode) {
-    state.mode = mode;
-    document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
-    const q = $('#q');
-    q.placeholder = mode === 'ask' ? 'Ask anything' : 'Search or enter website';
-    q.setAttribute('aria-label', q.placeholder);
-    q.focus();
-  }
-  function submitSearch(e) {
-    e.preventDefault();
-    const text = $('#q').value.trim();
-    if (!text) return;
-    if (state.mode === 'ask') {
-      location.href = ASK_URL.replace('%s', encodeURIComponent(text));
-    } else if (looksLikeUrl(text)) {
-      location.href = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `${/^(localhost|\d{1,3}(\.\d{1,3}){3})/i.test(text) ? "http" : "https"}://${text}`;
-    } else if (api.search) {
-      api.search.query({ text, disposition: 'CURRENT_TAB' });
-    }
-  }
-
-  /* ---------- recently closed: chips + dock tile ---------- */
-  async function recentlyClosed() {
-    if (!api.sessions) return [];
-    const sessions = await api.sessions.getRecentlyClosed({ maxResults: 10 });
-    return sessions
-      .map((s) => {
-        const tab = s.tab || (s.window && s.window.tabs && s.window.tabs[0]);
-        const id = s.tab ? s.tab.sessionId : s.window && s.window.sessionId;
-        return tab && id && /^https?:/.test(tab.url || '') ? { id, title: tab.title || tab.url, url: tab.url } : null;
-      })
-      .filter(Boolean);
-  }
-  function renderChips(closed) {
-    const box = $('#chips');
-    box.replaceChildren(
-      ...closed.slice(0, 3).map((c) =>
-        el('button', { class: 'chip', type: 'button', title: c.url, onclick: () => api.sessions.restore(c.id) }, [
-          el('img', { src: favicon(c.url, 32), alt: '' }),
-          el('span', { text: `Resume: ${c.title}` }),
-        ])),
-    );
-  }
-
-  /* ---------- dock ---------- */
-  const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  async function renderDock(closed) {
-    const dock = $('#dock');
-    const sites = api.topSites ? (await api.topSites.get()).slice(0, 7) : [];
-    const tabs = api.tabs ? await api.tabs.query({}) : [];
-    const openHosts = new Set(tabs.map((t) => hostOf(t.url || '')).filter(Boolean));
-    const items = sites.map((s) => {
-      const host = hostOf(s.url);
-      const open = openHosts.has(host);
-      return el('a', { class: `dock-item${open ? ' is-open' : ''}`, href: s.url, title: s.title || host, 'aria-label': `${s.title || host}${open ? ', open in a tab' : ''}` }, [
-        el('span', { class: 'tile' }, el('img', { src: favicon(s.url), alt: '' })),
-        el('span', { class: 'open-dot' }),
-      ]);
-    });
-    if (closed.length) {
-      const last = closed[0];
-      if (items.length) items.push(el('span', { class: 'dock-sep' }));
-      items.push(
-        el('button', { class: 'dock-item', type: 'button', title: `Reopen: ${last.title}`, 'aria-label': `Reopen closed tab: ${last.title}. ${closed.length} recently closed.`, onclick: () => api.sessions.restore(last.id) }, [
-          el('span', { class: 'badge', text: String(closed.length) }),
-          el('span', { class: 'tile glassy' }, icon(ICON.history, 28)),
-          el('span', { class: 'open-dot' }),
-        ]),
-      );
-    }
-    dock.replaceChildren(...items);
-    dock.hidden = items.length === 0;
-  }
-
-  /* ---------- weather ---------- */
+  /* ---------- weather (shared by the sky and the weather widget) ---------- */
   const useFahrenheit = /-(US|LR|MM)$/i.test(navigator.language);
   function describeWeather(code) {
     if (code === 0) return 'Clear';
@@ -250,172 +467,638 @@
     if (code <= 86) return 'Snow showers';
     return 'Thunderstorm';
   }
-  async function refreshWeather(force) {
-    if (!state.loc) return;
-    if (!force && state.weather && Date.now() - state.weather.at < WEATHER_MAX_AGE) return;
-    try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.loc.lat.toFixed(2)}&longitude=${state.loc.lon.toFixed(2)}&current=temperature_2m,weather_code&temperature_unit=${useFahrenheit ? 'fahrenheit' : 'celsius'}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`weather ${res.status}`);
-      const cur = (await res.json()).current;
-      state.weather = { temp: Math.round(cur.temperature_2m), code: cur.weather_code, at: Date.now() };
-      store.set('local', { weather: state.weather });
-    } catch (err) {
-      console.warn('Aurora: weather unavailable', err);
-    }
-    renderStatus();
+  function weatherIcon(code, isDay = true, size = 24) {
+    let p = ICON.storm;
+    if (code === 0) p = isDay ? ICON.sun : ICON.moon;
+    else if (code <= 2) p = isDay ? ICON.partly : ICON.cloud;
+    else if (code === 3) p = ICON.cloud;
+    else if (code <= 48) p = ICON.fog;
+    else if (code <= 67 || (code >= 80 && code <= 82)) p = ICON.rain;
+    else if (code <= 86) p = ICON.snow;
+    return icon(p, size);
   }
-  function askLocation() {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.loc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        store.set('local', { loc: state.loc });
-        renderSky();
-        refreshWeather(true);
-      },
-      (err) => {
-        console.warn('Aurora: location unavailable', err.message);
-        state.askCity = true;
-        state.statusOpen = true;
-        renderStatus();
-        const input = document.querySelector('#city');
-        if (input) input.focus();
-      },
-      { maximumAge: 3600000, timeout: 10000 },
-    );
-  }
-
-  // Fallback when the device can't share a location: look the city up instead.
-  async function setCity(e) {
-    e.preventDefault();
-    const name = $('#city').value.trim();
-    if (!name) return;
-    try {
-      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(name)}`);
-      const hit = res.ok && ((await res.json()).results || [])[0];
-      if (!hit) { $('#city').value = ''; $('#city').placeholder = 'City not found, try again'; return; }
-      state.loc = { lat: hit.latitude, lon: hit.longitude };
-      state.askCity = false;
+  const weather = {
+    loading: false, failed: false, askingCity: false,
+    get loc() { return state.loc; },
+    get data() { return state.weather && state.weather.current ? state.weather : null; },
+    unit: useFahrenheit ? '°F' : '°C',
+    async refresh(force) {
+      if (!state.loc || this.loading) return;
+      if (!force && this.data && Date.now() - state.weather.at < WEATHER_MAX_AGE) return;
+      this.loading = true;
+      try {
+        const { lat, lon } = state.loc;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}`
+          + '&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min'
+          + `&forecast_days=6&timezone=auto&temperature_unit=${useFahrenheit ? 'fahrenheit' : 'celsius'}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`weather ${res.status}`);
+        const j = await res.json();
+        state.weather = {
+          at: Date.now(),
+          current: { temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, isDay: !!j.current.is_day },
+          daily: j.daily.time.map((date, i) => ({
+            date, code: j.daily.weather_code[i], max: Math.round(j.daily.temperature_2m_max[i]), min: Math.round(j.daily.temperature_2m_min[i]),
+          })),
+        };
+        this.failed = false;
+        store.set('local', { weather: state.weather });
+      } catch (err) {
+        console.warn('Aurora: weather unavailable', err);
+        this.failed = true;
+      }
+      this.loading = false;
+      refreshType('weather');
+    },
+    locate() {
+      if (!navigator.geolocation) { this.askingCity = true; refreshType('weather'); return; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.loc = { lat: pos.coords.latitude, lon: pos.coords.longitude, name: '' };
+          this.askingCity = false;
+          store.set('local', { loc: state.loc });
+          renderSky();
+          this.refresh(true);
+        },
+        (err) => {
+          console.warn('Aurora: location unavailable', err.message);
+          this.askingCity = true;
+          refreshType('weather');
+          const input = $('.w-weather input');
+          if (input) input.focus();
+        },
+        { maximumAge: 3600000, timeout: 10000 },
+      );
+    },
+    // Fallback when the device can't share a location: look the city up instead.
+    async setCity(name) {
+      const hit = await geocode(name);
+      if (!hit) return false;
+      state.loc = { lat: hit.latitude, lon: hit.longitude, name: hit.name };
+      this.askingCity = false;
       store.set('local', { loc: state.loc });
       renderSky();
-      refreshWeather(true);
+      await this.refresh(true);
+      return true;
+    },
+  };
+  async function geocode(name) {
+    try {
+      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(name)}`);
+      return (res.ok && ((await res.json()).results || [])[0]) || null;
     } catch (err) {
       console.warn('Aurora: city lookup failed', err);
+      return null;
     }
   }
-  function cityRow() {
-    return el('form', { class: 'srow city', onsubmit: setCity }, [
-      el('span', { class: 'lead' }, icon(ICON.pin)),
-      el('input', { id: 'city', type: 'text', placeholder: 'Type your city', 'aria-label': 'Your city', autocomplete: 'off', spellcheck: 'false' }),
-    ]);
+
+  /* ---------- modes ---------- */
+  const MODES = [['home', 'Home', 'home'], ['work', 'Work', 'work']];
+  function renderModes() {
+    $('#modes').replaceChildren(...MODES.map(([id, label, ic]) => el('button', {
+      type: 'button', class: id === state.data.current ? 'on' : '', 'aria-pressed': String(id === state.data.current),
+      onclick: () => switchMode(id),
+    }, [icon(ICON[ic], 15), el('span', { text: label })])));
+  }
+  function switchMode(id) {
+    if (state.data.current === id) return;
+    closePop();
+    state.data.current = id;
+    save();
+    renderModes();
+    renderDock();
+    renderBoard();
   }
 
-  /* ---------- focus timer ---------- */
-  const focusLeft = () => Math.max(0, state.focusEnd - Date.now());
-  function toggleFocus() {
-    state.focusEnd = focusLeft() ? 0 : Date.now() + FOCUS_MINUTES * 60000;
-    store.set('local', { focusEnd: state.focusEnd });
-    renderStatus();
+  /* ---------- search: apps first, then the web ---------- */
+  function setSearchMode(mode) {
+    state.search = mode;
+    $$('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    const q = $('#q');
+    q.placeholder = mode === 'ask' ? 'Ask anything' : 'Search apps and the web';
+    q.setAttribute('aria-label', mode === 'ask' ? 'Ask anything' : 'Search your apps and the web');
+    updateSuggest();
+    q.focus();
   }
-  function focusRing() {
-    const done = focusLeft() ? 1 - focusLeft() / (FOCUS_MINUTES * 60000) : 0;
-    const s = svg('svg', { width: 18, height: 18, viewBox: '0 0 20 20', 'aria-hidden': 'true' });
-    s.append(
-      svg('circle', { cx: 10, cy: 10, r: 7.5, fill: 'none', stroke: 'rgba(255,255,255,.14)', 'stroke-width': 2.5 }),
-      svg('circle', { cx: 10, cy: 10, r: 7.5, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'stroke-linecap': 'round', pathLength: 100, 'stroke-dasharray': `${done * 100} 100`, transform: 'rotate(-90 10 10)' }),
-    );
-    return s;
+  function allApps() {
+    const m = cur();
+    const seen = new Set();
+    const out = [];
+    for (const app of [...m.apps, ...m.widgets.filter((w) => w.type === 'folder').flatMap((w) => w.data.apps || [])]) {
+      if (seen.has(app.url)) continue;
+      seen.add(app.url);
+      out.push(app);
+    }
+    return out;
   }
-  function focusText() {
-    const ms = focusLeft();
-    if (!ms) return `Start ${FOCUS_MINUTES} min`;
-    const s = Math.ceil(ms / 1000);
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+  function updateSuggest() {
+    const q = $('#q'), box = $('#suggest');
+    const text = q.value.trim().toLowerCase();
+    state.sugg = [];
+    if (text && state.search === 'search') {
+      const score = (a) => (a.name.toLowerCase().startsWith(text) ? 0 : hostOf(a.url).startsWith(text) ? 1 : 2);
+      state.sugg = allApps()
+        .filter((a) => a.name.toLowerCase().includes(text) || hostOf(a.url).includes(text))
+        .sort((a, b) => score(a) - score(b))
+        .slice(0, 5);
+    }
+    state.sel = state.sugg.length && state.sugg[0].name.toLowerCase().startsWith(text) ? 0 : -1;
+    box.replaceChildren(...state.sugg.map((app, i) => el('div', {
+      class: 'sugg', role: 'option', id: `sugg-${i}`, 'aria-selected': String(i === state.sel),
+      onpointerdown: (e) => { e.preventDefault(); location.href = app.url; },
+    }, [appIcon(app), el('span', { class: 'sugg-name', text: app.name }), el('span', { class: 'sugg-host', text: hostOf(app.url) }), el('span', { class: 'sugg-hint', text: 'Open' })])));
+    if (state.sugg.length) box.append(el('div', { class: 'sugg-foot', text: 'Enter opens the highlighted app · ↑ ↓ to choose' }));
+    box.hidden = !state.sugg.length;
+    q.setAttribute('aria-expanded', String(!!state.sugg.length));
+    if (state.sel >= 0) q.setAttribute('aria-activedescendant', `sugg-${state.sel}`);
+    else q.removeAttribute('aria-activedescendant');
+  }
+  function moveSel(step) {
+    if (!state.sugg.length) return;
+    const n = state.sugg.length;
+    state.sel = state.sel < 0 ? (step > 0 ? 0 : n - 1) : (state.sel + step + n + 1) % (n + 1) - 1;
+    $$('.sugg').forEach((o, i) => o.setAttribute('aria-selected', String(i === state.sel)));
+    if (state.sel >= 0) $('#q').setAttribute('aria-activedescendant', `sugg-${state.sel}`);
+    else $('#q').removeAttribute('aria-activedescendant');
+  }
+  function submitSearch(e) {
+    e.preventDefault();
+    const text = $('#q').value.trim();
+    if (state.sel >= 0 && state.sugg[state.sel]) { location.href = state.sugg[state.sel].url; return; }
+    if (!text) return;
+    if (state.search === 'ask') {
+      location.href = ASK_URL.replace('%s', encodeURIComponent(text));
+    } else if (looksLikeUrl(text)) {
+      location.href = normalizeUrl(text) || text;
+    } else if (api.search) {
+      api.search.query({ text, disposition: 'CURRENT_TAB' });
+    }
   }
 
-  /* ---------- status pill + card ---------- */
-  function row(lead, label, value, onclick) {
-    return el(onclick ? 'button' : 'div', { class: 'srow', ...(onclick ? { type: 'button', onclick } : {}) }, [
-      el('span', { class: 'lead' }, lead),
-      el('span', { class: 'label', text: label }),
-      el('span', { class: 'value', text: value }),
-    ]);
+  /* ---------- recently closed and now playing ---------- */
+  async function recentlyClosed() {
+    if (!api.sessions) return [];
+    const sessions = await api.sessions.getRecentlyClosed({ maxResults: 10 });
+    return sessions
+      .map((s) => {
+        const tab = s.tab || (s.window && s.window.tabs && s.window.tabs[0]);
+        const id = s.tab ? s.tab.sessionId : s.window && s.window.sessionId;
+        return tab && id && /^https?:/.test(tab.url || '') ? { id, title: tab.title || tab.url, url: tab.url } : null;
+      })
+      .filter(Boolean);
   }
   function bars() {
-    const b = el('span', { class: 'bars' });
+    const b = el('span', { class: 'bars', 'aria-hidden': 'true' });
     [8, 14, 10].forEach((h) => { const i = el('i'); i.style.height = `${h}px`; b.append(i); });
     return b;
   }
-  function renderStatus() {
-    const pill = $('#status-pill'), card = $('#status-card');
-    const rows = [];
-    const unit = useFahrenheit ? '°F' : '°C';
-    if (state.weather) rows.push(row(icon(ICON.cloud), describeWeather(state.weather.code), `${state.weather.temp}${unit}`));
-    else if (state.askCity) rows.push(cityRow());
-    else if (navigator.geolocation) rows.push(row(icon(ICON.pin), 'Weather and sun times', 'Use my location', askLocation));
-    rows.push(row(focusRing(), 'Focus', focusText(), toggleFocus));
+  function renderChips() {
+    const chips = [];
     if (state.playing) {
       const p = state.playing;
-      rows.push(row(bars(), p.title, 'Playing', () => { api.tabs.update(p.id, { active: true }); api.windows.update(p.windowId, { focused: true }); }));
+      chips.push(el('button', {
+        class: 'chip playing', type: 'button', title: 'Go to the tab that is playing',
+        onclick: () => { api.tabs.update(p.id, { active: true }); if (api.windows) api.windows.update(p.windowId, { focused: true }); },
+      }, [bars(), el('span', { text: p.title })]));
     }
-    card.replaceChildren(...rows);
+    for (const c of state.closed.slice(0, state.playing ? 2 : 3)) {
+      chips.push(el('button', { class: 'chip', type: 'button', title: c.url, onclick: () => api.sessions.restore(c.id) }, [
+        el('img', { src: favicon(c.url, 32), alt: '' }),
+        el('span', { text: `Resume: ${c.title}` }),
+      ]));
+    }
+    $('#chips').replaceChildren(...chips);
+  }
 
-    const running = focusLeft() > 0;
-    const head = state.weather && !running
-      ? [icon(ICON.cloud), `${state.weather.temp}°`]
-      : [focusRing(), running ? focusText() : 'Focus'];
-    pill.replaceChildren(...head.map((h) => (typeof h === 'string' ? el('span', { text: h }) : h)));
-    if (rows.length > 1) pill.append(el('span', { class: 'more', text: `+${rows.length - 1}` }));
-    pill.setAttribute('aria-label', 'Show weather, focus timer and music');
-    pill.setAttribute('aria-expanded', String(state.statusOpen));
-    pill.hidden = false;
-    card.hidden = !state.statusOpen;
+  /* ---------- dock ---------- */
+  let dragApp = null;
+  function dockMenu(anchor, app) {
+    const m = cur();
+    openMenu(anchor, [
+      { label: 'Open in new tab', icon: ICON.open, action: () => (api.tabs && api.tabs.create ? api.tabs.create({ url: app.url }) : window.open(app.url, '_blank', 'noopener')) },
+      { label: 'Edit', icon: ICON.pencil, action: () => openAddApp(anchor, { app, title: 'Edit app', saveLabel: 'Save', onSave: (v) => { Object.assign(app, v); save(); renderDock(); } }) },
+      ...m.widgets.filter((w) => w.type === 'folder').map((w) => ({
+        label: `Move to ${w.data.title || 'Apps'}`, icon: ICON.folder,
+        action: () => { m.apps = m.apps.filter((a) => a !== app); w.data.apps.push(app); save(); renderDock(); fillWidget(w); },
+      })),
+      'sep',
+      { label: 'Remove from dock', icon: ICON.trash, danger: true, action: () => removeApp(app) },
+    ]);
   }
-  async function refreshPlaying() {
+  function removeApp(app) {
+    const m = cur();
+    const i = m.apps.indexOf(app);
+    if (i < 0) return;
+    m.apps.splice(i, 1);
+    save();
+    renderDock();
+    toast(`${app.name} removed`, { label: 'Undo', run: () => { m.apps.splice(i, 0, app); save(); renderDock(); } });
+  }
+  function renderDock() {
+    const dock = $('#dock');
+    const m = cur();
+    const items = m.apps.map((app) => {
+      const open = state.openHosts.has(hostOf(app.url));
+      const a = el('a', {
+        class: `dock-item${open ? ' is-open' : ''}`, href: app.url, draggable: 'true', 'data-id': app.id,
+        'aria-label': `${app.name}${open ? ', open in a tab' : ''}`,
+      }, [appIcon(app), el('span', { class: 'dock-name', text: app.name, 'aria-hidden': 'true' }), el('span', { class: 'open-dot' })]);
+      a.addEventListener('contextmenu', (e) => { e.preventDefault(); dockMenu(a, app); });
+      a.addEventListener('dragstart', (e) => {
+        dragApp = { app, node: a };
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-aurora-app', app.id);
+        e.dataTransfer.setData('text/uri-list', app.url);
+        requestAnimationFrame(() => a.classList.add('dragging'));
+      });
+      a.addEventListener('dragend', () => {
+        dragApp = null;
+        const order = $$('.dock-item[data-id]', dock).map((n) => n.dataset.id);
+        m.apps.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+        save();
+        renderDock();
+      });
+      a.addEventListener('dragover', (e) => {
+        if (!dragApp || dragApp.node === a) return;
+        e.preventDefault();
+        const r = a.getBoundingClientRect();
+        dock.insertBefore(dragApp.node, e.clientX > r.left + r.width / 2 ? a.nextSibling : a);
+      });
+      a.addEventListener('drop', (e) => e.preventDefault());
+      return a;
+    });
+
+    const tools = [];
+    if (state.closed.length) {
+      const last = state.closed[0];
+      tools.push(el('button', {
+        class: 'dock-item', type: 'button', title: `Reopen: ${last.title}`,
+        'aria-label': `Reopen closed tab: ${last.title}. ${state.closed.length} recently closed.`,
+        onclick: () => api.sessions.restore(last.id),
+      }, [el('span', { class: 'badge', text: String(state.closed.length) }), el('span', { class: 'tile glassy' }, icon(ICON.history, 26)), el('span', { class: 'open-dot' })]));
+    }
+    const add = el('button', { class: 'dock-item', type: 'button', title: 'Add an app', 'aria-label': 'Add an app', 'aria-haspopup': 'dialog' }, [
+      el('span', { class: 'tile glassy' }, icon(ICON.plus, 24)), el('span', { class: 'open-dot' }),
+    ]);
+    add.addEventListener('click', () => openAddApp(add, { onSave: (app) => { m.apps.push({ id: uid(), ...app }); save(); renderDock(); } }));
+    tools.push(add);
+
+    dock.replaceChildren(...items, ...(items.length ? [el('span', { class: 'dock-sep', 'aria-hidden': 'true' })] : []), ...tools);
+    dock.classList.toggle('empty', !items.length);
+  }
+  function dockKeys(e) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const items = $$('#dock .dock-item');
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }
+
+  /* ---------- widgets on a grid ---------- */
+  function makeGrid() {
+    const cols = Math.max(2, Math.floor((innerWidth - 32 + GAP) / PITCH));
+    const rows = Math.max(2, Math.floor((innerHeight - TOP - 12 + GAP) / PITCH));
+    const x0 = Math.round((innerWidth - (cols * PITCH - GAP)) / 2);
+    const y0 = TOP;
+    // Keep clear of the clock, search, chips, dock and the corner buttons.
+    const rects = ['#clock', '#date', '.search-wrap #search', '#chips', '#dock', '#modes', '#corner']
+      .map((s) => $(s))
+      .filter((n) => n && n.offsetParent !== null && n.getClientRects().length && !(n.id === 'chips' && !n.children.length))
+      .map((n) => n.getBoundingClientRect())
+      .map((r) => ({ l: r.left - 10, t: r.top - 10, r: r.right + 10, b: r.bottom + 10 }));
+    const g = { cols, rows, x0, y0, taken: [] };
+    g.free = (c, r, w, h, id) => {
+      if (c < 0 || r < 0 || c + w > cols || r + h > rows) return false;
+      const L = x0 + c * PITCH, T = y0 + r * PITCH, R = L + w * PITCH - GAP, B = T + h * PITCH - GAP;
+      if (rects.some((x) => L < x.r && R > x.l && T < x.b && B > x.t)) return false;
+      return !g.taken.some((o) => o.id !== id && c < o.c + o.w && c + w > o.c && r < o.r + o.h && r + h > o.r);
+    };
+    // Fill the left edge downwards, then the right edge, then work inwards.
+    g.find = (w, h, id, preferRight) => {
+      const order = [];
+      for (let k = 0; k <= Math.floor((cols - w) / 2); k += 1) {
+        const pair = [k, cols - w - k];
+        if (preferRight) pair.reverse();
+        for (const c of pair) if (!order.includes(c) && c >= 0) order.push(c);
+      }
+      for (const c of order) for (let r = 0; r <= rows - h; r += 1) if (g.free(c, r, w, h, id)) return { c, r };
+      return null;
+    };
+    return g;
+  }
+  // Positions are kept from the nearest side, so right-hand widgets stay right on any screen.
+  function toPos(spot, w, g) {
+    return spot.c + w / 2 > g.cols / 2 ? { x: g.cols - spot.c - w, y: spot.r, r: true } : { x: spot.c, y: spot.r, r: false };
+  }
+  function renderBoard() {
+    const board = $('#board');
+    const g = makeGrid();
+    state.grid = g;
+    state.spots.clear();
+    let placedNew = false;
+    const nodes = [];
+    for (const w of cur().widgets) {
+      if (!A.types[w.type]) continue;
+      if (!SIZES[w.size] || !A.types[w.type].sizes.includes(w.size)) w.size = A.types[w.type].size;
+      const [cw, ch] = SIZES[w.size];
+      let spot = null;
+      if (w.pos) {
+        const c = w.pos.r ? g.cols - w.pos.x - cw : w.pos.x;
+        if (g.free(c, w.pos.y, cw, ch, w.id)) spot = { c, r: w.pos.y };
+      }
+      if (!spot) spot = g.find(cw, ch, w.id, w.pos && w.pos.r);
+      if (!spot) continue; // no room at this window size; it comes back when there is
+      if (!w.pos) { w.pos = toPos(spot, cw, g); placedNew = true; }
+      g.taken.push({ ...spot, w: cw, h: ch, id: w.id });
+      state.spots.set(w.id, spot);
+      nodes.push(widgetNode(w, spot, g));
+    }
+    board.replaceChildren(...nodes);
+    if (placedNew) save();
+  }
+  function ctxFor(w) {
+    return { save, refresh: () => fillWidget(w), size: w.size };
+  }
+  function widgetNode(w, spot, g) {
+    const type = A.types[w.type];
+    const [cw, ch] = SIZES[w.size];
+    const node = el('section', { class: `widget glass w-${w.type} size-${w.size}`, 'data-id': w.id, 'aria-label': w.data.title || type.name });
+    Object.assign(node.style, {
+      left: `${g.x0 + spot.c * PITCH}px`, top: `${g.y0 + spot.r * PITCH}px`,
+      width: `${cw * PITCH - GAP}px`, height: `${ch * PITCH - GAP}px`,
+    });
+    const more = el('button', { class: 'w-more', type: 'button', 'aria-label': `${w.data.title || type.name} options`, title: 'Options', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(ICON.more, 16));
+    more.addEventListener('click', () => widgetMenu(more, w));
+    node.append(el('div', { class: 'w-body' }), more);
+    node.addEventListener('pointerdown', (e) => startDrag(e, w, node));
+    fillWidget(w, node);
+    return node;
+  }
+  function fillWidget(w, node) {
+    node = node || $(`.widget[data-id="${w.id}"]`);
+    if (!node) return;
+    const body = $('.w-body', node);
+    body.replaceChildren();
+    try {
+      A.types[w.type].render(w, body, ctxFor(w));
+    } catch (err) {
+      console.warn('Aurora: widget failed', w.type, err);
+      body.replaceChildren(el('div', { class: 'w-empty', text: 'This widget hit a problem.' }));
+    }
+  }
+  function refreshType(type) {
+    if (!state.data) return;
+    for (const w of cur().widgets) if (w.type === type) fillWidget(w);
+  }
+  function widgetMenu(anchor, w) {
+    const type = A.types[w.type];
+    const ctx = ctxFor(w);
+    const items = [];
+    if (type.sizes.length > 1) {
+      items.push({ label: 'Size', choices: type.sizes.map((s) => [s, SIZES[s][2]]), get: () => w.size, set: (v) => resizeWidget(w, v) });
+    }
+    items.push(...(type.menu ? type.menu(w, ctx) : []));
+    if (type.renamable) items.push({ label: 'Rename', icon: ICON.pencil, action: () => renameWidget(w) });
+    items.push('sep', { label: 'Remove widget', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
+    openMenu(anchor, items);
+  }
+  function renameWidget(w) {
+    const node = $(`.widget[data-id="${w.id}"] .w-title`);
+    if (!node) return;
+    const def = A.types[w.type].name;
+    const input = el('input', { class: 'w-title-edit', type: 'text', value: w.data.title || node.textContent || def, 'aria-label': 'Widget name', maxlength: 30 });
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      if (keep) { w.data.title = input.value.trim() || undefined; save(); }
+      fillWidget(w);
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    input.addEventListener('blur', () => finish(true));
+    node.replaceWith(input);
+    input.select();
+  }
+  function resizeWidget(w, size) {
+    if (w.size === size) return;
+    const g = state.grid;
+    const [cw, ch] = SIZES[size];
+    const spot = state.spots.get(w.id);
+    let next = spot && g.free(spot.c, spot.r, cw, ch, w.id) ? spot : null;
+    // Growing on the right side grows leftwards, like it is pinned to the edge.
+    if (!next && spot && w.pos && w.pos.r) {
+      const c = spot.c + SIZES[w.size][0] - cw;
+      if (g.free(c, spot.r, cw, ch, w.id)) next = { c, r: spot.r };
+    }
+    if (!next) next = g.find(cw, ch, w.id, w.pos && w.pos.r);
+    if (!next) { toast('No room for that size here. Move or remove a widget first.'); return; }
+    w.size = size;
+    w.pos = toPos(next, cw, g);
+    save();
+    renderBoard();
+  }
+  function addWidget(typeId) {
+    const type = A.types[typeId];
+    const g = state.grid || makeGrid();
+    const sizes = [type.size, ...type.sizes.filter((s) => s !== type.size).sort((a, b) => SIZES[a][0] * SIZES[a][1] - SIZES[b][0] * SIZES[b][1])];
+    for (const size of sizes) {
+      const [cw, ch] = SIZES[size];
+      const spot = g.find(cw, ch, null);
+      if (!spot) continue;
+      const w = { id: uid(), type: typeId, size, pos: toPos(spot, cw, g), data: type.init ? type.init() : {} };
+      cur().widgets.push(w);
+      save();
+      renderBoard();
+      const node = $(`.widget[data-id="${w.id}"]`);
+      if (node) { node.classList.add('arrive'); const f = $('input, textarea, button:not(.w-more)', node); if (f && type.focusOnAdd) f.focus(); }
+      return;
+    }
+    toast('No room for another widget. Remove one, or make the window bigger.');
+  }
+  function removeWidget(w) {
+    const list = cur().widgets;
+    const i = list.indexOf(w);
+    if (i < 0) return;
+    list.splice(i, 1);
+    save();
+    renderBoard();
+    toast(`${w.data.title || A.types[w.type].name} removed`, { label: 'Undo', run: () => { list.splice(i, 0, w); save(); renderBoard(); } });
+  }
+  function startDrag(e, w, node) {
+    if (e.button !== 0 || e.target.closest('input, textarea, button, a, select, label, [contenteditable], .no-drag')) return;
+    const g = state.grid;
+    const [cw, ch] = SIZES[w.size];
+    const sx = e.clientX, sy = e.clientY, ox = node.offsetLeft, oy = node.offsetTop;
+    let dragging = false, ghost = null, target = null;
+    const clamp = (v, max) => Math.min(Math.max(v, 0), max);
+    const move = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!dragging) {
+        if (Math.hypot(dx, dy) < 5) return;
+        dragging = true;
+        closePop();
+        node.classList.add('dragging');
+        ghost = el('div', { class: 'drop-ghost' });
+        Object.assign(ghost.style, { width: node.style.width, height: node.style.height });
+        $('#board').prepend(ghost);
+      }
+      node.style.left = `${ox + dx}px`;
+      node.style.top = `${oy + dy}px`;
+      const c = clamp(Math.round((ox + dx - g.x0) / PITCH), g.cols - cw);
+      const r = clamp(Math.round((oy + dy - g.y0) / PITCH), g.rows - ch);
+      const ok = g.free(c, r, cw, ch, w.id);
+      target = ok ? { c, r } : null;
+      ghost.style.left = `${g.x0 + c * PITCH}px`;
+      ghost.style.top = `${g.y0 + r * PITCH}px`;
+      ghost.classList.toggle('bad', !ok);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!dragging) return;
+      if (target) { w.pos = toPos(target, cw, g); save(); }
+      renderBoard();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+  function openGallery(btn) {
+    if (popOpenFor(btn)) return closePop();
+    const items = Object.entries(A.types).map(([id, t]) => el('button', {
+      type: 'button', class: 'g-item', onclick: () => { closePop(); addWidget(id); },
+    }, [el('span', { class: 'g-icon' }, icon(t.icon, 20)), el('span', { class: 'g-text' }, [el('b', { text: t.name }), el('small', { text: t.blurb })])]));
+    const node = openPop(btn, [
+      el('div', { class: 'pop-title', text: `Add a widget to ${MODES.find((m) => m[0] === state.data.current)[1]}` }),
+      el('div', { class: 'gallery' }, items),
+      el('div', { class: 'pop-hint', text: 'Drag widgets to move them. Use ··· on a widget to resize or remove it.' }),
+    ], { cls: 'gallery-pop', label: 'Add a widget' });
+    $('button', node).focus();
+  }
+
+  /* ---------- first run ---------- */
+  function widget(type, size, data) {
+    return { id: uid(), type, size, pos: null, data: { ...(A.types[type] && A.types[type].init ? A.types[type].init() : {}), ...data } };
+  }
+  async function firstRun() {
+    let sites = [];
+    try { sites = api.topSites ? await api.topSites.get() : []; } catch { /* none yet */ }
+    const apps = sites.filter((s) => /^https?:/.test(s.url) && !/chrome\.google\.com\/webstore|chromewebstore\.google\.com/.test(s.url)).slice(0, 6).map((s) => ({ id: uid(), name: nameFromTitle(s.title, s.url), url: s.url }));
+    return {
+      current: 'home',
+      home: { apps, widgets: [widget('weather', 's'), widget('clock', 's'), widget('note', 's'), widget('calendar', 's')] },
+      work: { apps: apps.map((a) => ({ ...a, id: uid() })), widgets: [widget('todo', 't'), widget('focus', 's'), widget('events', 's')] },
+    };
+  }
+  function validData(d) {
+    return d && typeof d === 'object' && ['home', 'work'].every((k) => d[k] && Array.isArray(d[k].apps) && Array.isArray(d[k].widgets));
+  }
+
+  /* ---------- tabs ---------- */
+  async function refreshTabs() {
     if (!api.tabs) return;
-    const [tab] = await api.tabs.query({ audible: true });
-    state.playing = tab ? { id: tab.id, windowId: tab.windowId, title: tab.title || 'A tab' } : null;
+    const tabs = await api.tabs.query({});
+    state.openHosts = new Set(tabs.map((t) => hostOf(t.url || '')).filter(Boolean));
+    const playing = tabs.find((t) => t.audible);
+    state.playing = playing ? { id: playing.id, windowId: playing.windowId, title: playing.title || 'A tab' } : null;
   }
+
+  /* ---------- shared with widgets.js ---------- */
+  Object.assign(A, {
+    api, el, svg, icon, ICON, uid, save, toast, openPop, closePop, openMenu, popOpenFor, appIcon, openAddApp,
+    hostOf, fmtTime, weather, weatherIcon, describeWeather, geocode, refreshType, fillWidget, removeApp,
+    dockApps: () => cur().apps, renderDock, dragging: () => dragApp,
+  });
 
   /* ---------- start ---------- */
+  let lastDay = new Date().toDateString();
+  function tick() {
+    const now = new Date();
+    if (now.getSeconds() === 0 || tick.minute !== now.getMinutes()) {
+      tick.minute = now.getMinutes();
+      renderClock();
+      renderSky();
+      if (now.toDateString() !== lastDay) { lastDay = now.toDateString(); renderBoard(); }
+      weather.refresh(false);
+    }
+    for (const w of cur().widgets) {
+      const t = A.types[w.type];
+      if (!t || !t.tick) continue;
+      const node = $(`.widget[data-id="${w.id}"]`);
+      if (node) t.tick(w, node);
+    }
+  }
+
   async function init() {
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent']), store.get('local', ['loc', 'weather', 'focusEnd'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
-    state.focusEnd = local.focusEnd || 0;
+    state.data = validData(local.aurora) ? local.aurora : await firstRun();
     applyAccent(Number.isInteger(sync.accent) && ACCENTS[sync.accent] ? sync.accent : 0);
 
     $('#search').addEventListener('submit', submitSearch);
-    document.querySelectorAll('.modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-    document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('#q').focus(); }
-      if (e.key === 'Escape' && state.statusOpen) { state.statusOpen = false; renderStatus(); }
+    $$('.modes button').forEach((b) => b.addEventListener('click', () => setSearchMode(b.dataset.mode)));
+    const q = $('#q');
+    q.addEventListener('input', updateSuggest);
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveSel(1); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); }
+      if (e.key === 'Escape') { q.value = ''; updateSuggest(); }
     });
-    $('#status-pill').addEventListener('click', () => { state.statusOpen = !state.statusOpen; renderStatus(); });
-    window.addEventListener('resize', renderSky);
+    q.addEventListener('blur', () => setTimeout(() => { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
+    q.addEventListener('focus', updateSuggest);
+    $('#add-widget').addEventListener('click', (e) => openGallery(e.currentTarget));
+    $('#dock').addEventListener('keydown', dockKeys);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && pop.node) { const a = pop.anchor; closePop(); a.focus(); return; }
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+      if (typing || pop.node || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '/') { e.preventDefault(); q.focus(); return; }
+      // Type anywhere to search.
+      if (e.key.length === 1 && e.key !== ' ') q.focus();
+    });
+    let resizeTimer = 0;
+    window.addEventListener('resize', () => {
+      renderSky();
+      placePop();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(renderBoard, 120);
+    });
+    if (api.storage && api.storage.onChanged) {
+      api.storage.onChanged.addListener((changes, area) => {
+        if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
+        // Another new tab changed things: follow along unless this one is in use.
+        if (area === 'local' && changes.aurora && !document.hasFocus()) {
+          const v = changes.aurora.newValue;
+          if (validData(v) && JSON.stringify(v) !== state.lastSaved) {
+            state.data = v;
+            renderModes();
+            renderDock();
+            renderBoard();
+          }
+        }
+      });
+    }
 
-    await refreshPlaying();
-    renderStatus();
-    refreshWeather(false);
-
-    const closed = await recentlyClosed().catch(() => []);
-    renderChips(closed);
-    renderDock(closed).catch((err) => console.warn('Aurora: dock unavailable', err));
-
-    let lastMinute = -1;
-    setInterval(() => {
-      const m = new Date().getMinutes();
-      if (m !== lastMinute) { lastMinute = m; renderClock(); renderSky(); }
-      const typing = document.activeElement && document.activeElement.id === 'city';
-      if (!typing && (focusLeft() || state.focusEnd)) {
-        if (!focusLeft()) { state.focusEnd = 0; store.set('local', { focusEnd: 0 }); }
-        renderStatus();
-      }
-    }, 1000);
+    await Promise.all([
+      refreshTabs().catch(() => {}),
+      recentlyClosed().then((c) => { state.closed = c; }).catch(() => {}),
+    ]);
+    renderModes();
+    renderChips();
+    renderDock();
+    renderBoard();
+    if (!validData(local.aurora)) flush();
+    weather.refresh(false);
+    setInterval(tick, 1000);
+    tick.minute = new Date().getMinutes();
   }
 
-  init();
+  document.addEventListener('DOMContentLoaded', init);
 })();

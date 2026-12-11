@@ -35,26 +35,29 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 
 - **Arc of light**: the light moves along the arc between sunrise and sunset. At night it
   becomes a moon under the horizon line and the page dims.
-- **Search / Ask**: Search uses your default search engine; typing a web address goes straight
-  there. Ask opens Claude with your question. Press `/` to jump to the bar.
-- **Chips**: your most recently closed tabs, one click to bring them back.
-- **Dock**: your most visited sites, with a dot under the ones already open, plus a
-  recently-closed tile.
-- **Status pill**: weather, a 25-minute focus timer, and what is playing in another tab.
-  Click the pill to expand it.
-- **Accent picker**: six colors, top right. Your choice syncs with your Chrome profile.
+- **Home and Work modes** (top left): each mode has its own apps and widgets, so the same
+  browser can feel different on a Sunday night and a Monday morning.
+- **Search / Ask**: one box for your apps and the web. Start typing anywhere on the page; your
+  apps show up first (Enter opens the highlighted one, arrow keys choose), otherwise it searches
+  with your default engine or goes straight to a web address. Ask opens Claude with your question.
+- **Chips**: what's playing in another tab, and your most recently closed tabs.
+- **Apps dock**: your own apps. Click **+** and paste a link: the name and icon are found for you
+  (the site's home-screen icon, or its favicon). Drag to reorder, drag onto an App folder widget
+  to file it away, right-click to edit or remove. A dot shows apps already open in a tab, and a
+  tile brings back recently closed tabs.
+- **Widgets** (top right): To-do, Note (sticky, in six colours), Focus timer, World clock,
+  Weather (with a 5-day forecast when wide), Calendar, Countdown and App folder. Drag a widget
+  to move it; it snaps to a grid and stays clear of the clock, search and dock. Use the **···**
+  button on a widget to resize it (small, tall, wide, large), rename it, or remove it (with undo).
+- **Accent picker**: six colours, top right (hover to see them). Your choice syncs with your
+  Chrome profile.
 
 ### Privacy
 
-Nothing leaves your browser unless you click **Use my location** (or type a city when location
-isn't available). Then your coordinates or city are sent to [Open-Meteo](https://open-meteo.com) for
-weather and used locally for sunrise and sunset times. Without it, the arc assumes 6:30 AM to 6:30 PM.
+Your apps, notes, tasks and layout are stored in your browser only. Weather needs you to click
+**Use my location** (or type a city); then your coordinates or city go to
+[Open-Meteo](https://open-meteo.com), which is also used to look up cities for the World clock.
+Without it, the arc assumes 6:30 AM to 6:30 PM. When you add an app, Aurora asks that site for its
+home-screen icon and, if it has none, Google's favicon service for its icon (once per app).
 
-### Not built yet
-
-- Calendar ("next event")
-- Choosing or reordering dock sites by hand
-- Saved-tabs folder in the dock
-
-To change where Ask goes or the focus length, edit `ASK_URL` and `FOCUS_MINUTES` at the top
-of `extension/newtab.js`.
+To change where Ask goes, edit `ASK_URL` at the top of `extension/newtab.js`.

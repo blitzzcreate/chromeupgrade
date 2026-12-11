@@ -9,33 +9,44 @@
 <body>
 <svg id="sky" aria-hidden="true"></svg>
 
-<div id="accents" class="glass" role="group" aria-label="Accent color">
-  <span class="accents-label">Accent</span>
+<nav id="modes" class="glass" aria-label="Mode"></nav>
+
+<div id="corner">
+  <button id="add-widget" class="glass" type="button" aria-haspopup="dialog" title="Add a widget">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg>
+    <span>Widgets</span>
+  </button>
+  <div id="accents" class="glass" role="group" aria-label="Accent color"></div>
 </div>
 
 <main>
   <div id="clock" aria-live="off">--:--</div>
   <div id="date"></div>
 
-  <form id="search" class="glass" role="search">
-    <div class="modes" role="group" aria-label="Search mode">
-      <button type="button" data-mode="search" class="on">Search</button>
-      <button type="button" data-mode="ask">Ask</button>
-    </div>
-    <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search or enter website" placeholder="Search or enter website">
-    <kbd>/</kbd>
-  </form>
+  <div class="search-wrap">
+    <form id="search" class="glass" role="search">
+      <div class="modes" role="group" aria-label="Search mode">
+        <button type="button" data-mode="search" class="on">Search</button>
+        <button type="button" data-mode="ask">Ask</button>
+      </div>
+      <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" aria-label="Search your apps and the web" placeholder="Search apps and the web">
+      <kbd>/</kbd>
+    </form>
+    <div id="suggest" class="glass" role="listbox" aria-label="Apps" hidden></div>
+  </div>
 
   <div id="chips"></div>
 </main>
 
-<div id="status-card" class="glass" hidden></div>
-<button id="status-pill" class="glass" type="button" aria-expanded="false" aria-controls="status-card" hidden></button>
+<div id="board" aria-label="Widgets"></div>
 
-<nav id="dock" class="glass" aria-label="Shortcuts"></nav>
+<nav id="dock" class="glass" aria-label="Apps"></nav>
+
+<div id="toast" class="glass" role="status" hidden></div>
 
 <script src="sun.js"></script>
 <script src="newtab.js"></script>
+<script src="widgets.js"></script>
 </body>
 </html>
