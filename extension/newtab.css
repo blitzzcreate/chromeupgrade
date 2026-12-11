@@ -128,6 +128,8 @@ button.srow:hover { background: rgba(255, 255, 255, .07); }
 .srow .lead { width: 18px; display: grid; place-items: center; flex: none; }
 .srow .label { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .value { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.srow.city input { flex: 1; min-width: 0; height: 32px; border: 0; border-radius: 9px; padding: 0 10px; background: rgba(255, 255, 255, .07); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+.srow.city input:focus { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 .bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
 .bars i { width: 3px; border-radius: 2px; background: var(--accent); }
 
@@ -141,6 +143,8 @@ button.srow:hover { background: rgba(255, 255, 255, .07); }
 @media (max-width: 700px) {
   .accents-label { display: none; }
   #accents { padding-left: 6px; }
+  /* narrow (e.g. split view): show only the current colour until hovered */
+  #accents:not(:hover):not(:focus-within) .swatch:not([aria-pressed="true"]) { display: none; }
   .tile { width: 48px; height: 48px; border-radius: 14px; }
   .tile img { width: 28px; height: 28px; }
   #dock { gap: 8px; }

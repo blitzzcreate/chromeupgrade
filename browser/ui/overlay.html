@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' aurora://newtab; img-src 'self' aurora: data:; style-src 'self' 'unsafe-inline'">
+<title>Aurora overlay</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<div id="backdrop"></div>
+
+<section id="bar" role="dialog" aria-label="One bar" hidden>
+  <div class="bar-head">
+    <div class="modes" role="tablist" aria-label="Mode">
+      <button type="button" role="tab" data-mode="search">Search</button>
+      <button type="button" role="tab" data-mode="ask">Ask</button>
+      <button type="button" role="tab" data-mode="history">History</button>
+    </div>
+    <span class="hint">Tab to switch</span>
+  </div>
+  <div class="field">
+    <span id="field-icon" aria-hidden="true"></span>
+    <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search or enter website" aria-controls="results">
+  </div>
+  <ol id="results" role="listbox" aria-label="Suggestions"></ol>
+</section>
+
+<section id="overview" role="dialog" aria-label="Overview of tabs" hidden>
+  <div id="ov-spaces" role="tablist" aria-label="Spaces"></div>
+  <div id="ov-cards"></div>
+  <p class="ov-hint">Click a tab to open it · Esc to close</p>
+</section>
+
+<script src="aurora://newtab/sun.js"></script>
+<script src="icons.js"></script>
+<script src="overlay.js"></script>
+</body>
+</html>

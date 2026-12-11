@@ -1,0 +1,55 @@
+# Aurora browser
+
+A desktop browser built on Electron (Chromium inside) with the Aurora look: a glass sidebar with
+Spaces and vertical tabs, an arc of light that follows the day, a one bar for Search / Ask / History,
+split view, and an overview of your tabs hanging from the arc. The new tab page is the same one as
+the Chrome extension in `../extension`.
+
+## Get it
+
+**Download (no setup):** open the repository's **Actions** tab on GitHub, pick the latest
+"Build Aurora browser" run, and download **Aurora-macOS** or **Aurora-Windows** under Artifacts.
+
+- **Mac:** unzip, open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel), drag Aurora to
+  Applications. The app isn't signed by Apple yet, so the first time: open it, then go to
+  System Settings → Privacy & Security → **Open Anyway**. If macOS says the app "is damaged", run
+  `xattr -cr /Applications/Aurora.app` in Terminal once.
+- **Windows:** unzip and run the installer. SmartScreen may warn about an unknown publisher:
+  **More info → Run anyway**.
+
+**Run from source:** install Node.js 20+, then in this folder run `npm install` and `npm start`.
+`npm run dist` builds an installer for the computer you run it on.
+
+## Shortcuts (Ctrl instead of ⌘ on Windows)
+
+| | |
+|---|---|
+| ⌘T | New tab |
+| ⌘L / click the address pill | One bar: go to a site or search |
+| ⌘K | One bar (also finds open tabs and commands) |
+| Tab (in the one bar) | Switch between Search, Ask and History |
+| ⌘Y | History |
+| ⌘\ | Split view with your previous tab |
+| ⌘E | Overview of tabs |
+| ⌘S | Show or hide the sidebar |
+| ⌘F | Find in page |
+| ⌘W / ⇧⌘T | Close tab / reopen closed tab |
+| ⌘1–9, Ctrl+Tab | Jump between tabs |
+| ⌘⌥← / → | Previous / next Space |
+| ⇧⌘N | New Space |
+
+Right-click a tab (split, move to Space, mute, duplicate), a Space dot (rename, colour, delete), or a
+page (open link in new tab or split view, search or ask about selected text). Double-click the Space
+name above the tabs to rename it. Drag tabs to reorder.
+
+## What's different from Chrome
+
+- No Chrome extensions, password manager, autofill or Chrome sync. Use your password manager's
+  desktop app.
+- Some Google sign-ins may refuse unfamiliar browsers.
+- Security fixes arrive when Aurora is rebuilt with a newer Electron, not automatically.
+- Each site asks before using your camera, microphone, location or notifications; answers last
+  until you quit.
+
+Everything Aurora stores (tabs, history, settings) is in one file, `aurora-state.json`, in the app's
+data folder on your computer.

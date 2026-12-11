@@ -1,0 +1,77 @@
+{
+  "name": "aurora-browser",
+  "productName": "Aurora",
+  "version": "0.1.0",
+  "description": "A dark glass browser with Spaces, split view and an arc of light that follows the day.",
+  "author": "Aurora",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "sync-newtab": "node scripts/sync-newtab.js",
+    "prestart": "npm run sync-newtab",
+    "start": "electron .",
+    "predist": "npm run sync-newtab",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "app.aurora.browser",
+    "productName": "Aurora",
+    "files": [
+      "main.js",
+      "preload/**",
+      "ui/**",
+      "newtab/**",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": null,
+      "extendInfo": {
+        "NSLocationWhenInUseUsageDescription": "Aurora uses your location for weather and sunrise and sunset times on the new tab page.",
+        "NSCameraUsageDescription": "Websites you allow can use your camera.",
+        "NSMicrophoneUsageDescription": "Websites you allow can use your microphone."
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Network"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blitzzcreate/chromeupgrade.git"
+  }
+}

@@ -1,7 +1,8 @@
 /* Aurora New Tab */
 (() => {
   const $ = (sel) => document.querySelector(sel);
-  const api = typeof chrome !== 'undefined' ? chrome : {};
+  // In Chrome this is the extension API; in the Aurora browser the app provides the same calls.
+  const api = typeof chrome !== 'undefined' && chrome.storage ? chrome : (window.auroraChrome || {});
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const ACCENTS = [
@@ -176,7 +177,7 @@
     if (state.mode === 'ask') {
       location.href = ASK_URL.replace('%s', encodeURIComponent(text));
     } else if (looksLikeUrl(text)) {
-      location.href = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+      location.href = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `${/^(localhost|\d{1,3}(\.\d{1,3}){3})/i.test(text) ? "http" : "https"}://${text}`;
     } else if (api.search) {
       api.search.query({ text, disposition: 'CURRENT_TAB' });
     }
@@ -272,9 +273,41 @@
         renderSky();
         refreshWeather(true);
       },
-      (err) => console.warn('Aurora: location unavailable', err.message),
+      (err) => {
+        console.warn('Aurora: location unavailable', err.message);
+        state.askCity = true;
+        state.statusOpen = true;
+        renderStatus();
+        const input = document.querySelector('#city');
+        if (input) input.focus();
+      },
       { maximumAge: 3600000, timeout: 10000 },
     );
+  }
+
+  // Fallback when the device can't share a location: look the city up instead.
+  async function setCity(e) {
+    e.preventDefault();
+    const name = $('#city').value.trim();
+    if (!name) return;
+    try {
+      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(name)}`);
+      const hit = res.ok && ((await res.json()).results || [])[0];
+      if (!hit) { $('#city').value = ''; $('#city').placeholder = 'City not found, try again'; return; }
+      state.loc = { lat: hit.latitude, lon: hit.longitude };
+      state.askCity = false;
+      store.set('local', { loc: state.loc });
+      renderSky();
+      refreshWeather(true);
+    } catch (err) {
+      console.warn('Aurora: city lookup failed', err);
+    }
+  }
+  function cityRow() {
+    return el('form', { class: 'srow city', onsubmit: setCity }, [
+      el('span', { class: 'lead' }, icon(ICON.pin)),
+      el('input', { id: 'city', type: 'text', placeholder: 'Type your city', 'aria-label': 'Your city', autocomplete: 'off', spellcheck: 'false' }),
+    ]);
   }
 
   /* ---------- focus timer ---------- */
@@ -318,6 +351,7 @@
     const rows = [];
     const unit = useFahrenheit ? '°F' : '°C';
     if (state.weather) rows.push(row(icon(ICON.cloud), describeWeather(state.weather.code), `${state.weather.temp}${unit}`));
+    else if (state.askCity) rows.push(cityRow());
     else if (navigator.geolocation) rows.push(row(icon(ICON.pin), 'Weather and sun times', 'Use my location', askLocation));
     rows.push(row(focusRing(), 'Focus', focusText(), toggleFocus));
     if (state.playing) {
@@ -375,7 +409,8 @@
     setInterval(() => {
       const m = new Date().getMinutes();
       if (m !== lastMinute) { lastMinute = m; renderClock(); renderSky(); }
-      if (focusLeft() || state.focusEnd) {
+      const typing = document.activeElement && document.activeElement.id === 'city';
+      if (!typing && (focusLeft() || state.focusEnd)) {
         if (!focusLeft()) { state.focusEnd = 0; store.set('local', { focusEnd: 0 }); }
         renderStatus();
       }
