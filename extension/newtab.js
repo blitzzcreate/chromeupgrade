@@ -24,7 +24,7 @@
   const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
   const state = {
-    accent: 0, scene: 'hills', sceneTime: 'auto', search: 'search', loc: null, weather: null, playing: null, closed: [],
+    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
     data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
   };
 
@@ -421,10 +421,12 @@
     const accent = ACCENTS[state.accent][1];
     const st = sunState(new Date());
     const { sun, isDay } = st;
-    const scened = state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
+    const photo = photoFor(st);
+    const scened = !photo && state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
+    document.body.classList.toggle('photo', !!photo);
     sky.setAttribute('viewBox', `0 0 ${w} ${h}`);
     sky.replaceChildren();
-    document.body.classList.toggle('scened', !!scened);
+    document.body.classList.toggle('scened', !!(scened || photo));
     let lx, ly;
 
     if (isDay || scened) {
@@ -474,7 +476,12 @@
     const e = (isDay ? 1 : -1) * Math.sin(Math.PI * st.t);
     const morning = isDay ? st.t < 0.5 : st.t > 0.5;
     const back = $('#scene-back'), front = $('#scene-front');
-    if (scened) {
+    showPhoto(photo);
+    if (photo) {
+      back.replaceChildren();
+      front.replaceChildren();
+      document.body.classList.toggle('night', !!photo.night);
+    } else if (scened) {
       const c = $('#clock').getBoundingClientRect();
       const crest = c.top + c.height * 0.71; // across the bottom of the digits
       A.scene.draw(back, front, state.scene, { w, h, horizon: crest - Math.max(30, h * 0.05), crest, e, morning, sunX: lx, sunY: ly });
@@ -489,40 +496,208 @@
     state.morning = morning;
   }
 
+  /* ---------- photo backgrounds ---------- */
+  // edge: where the foreground's top edge crosses the middle of the photo, as a share of its height.
+  // The photo is placed so that edge runs across the bottom of the clock's digits.
+  const PHOTOS = {
+    dusk: { name: 'Dusk', edge: 0.531 },
+    peaks: { name: 'Peaks', edge: 0.47, night: true },
+    glen: { name: 'Glen', edge: 0.54, shade: 0.24 },
+    mist: { name: 'Mist', edge: 0.433, shade: 0.4 },
+  };
+  const PHOTO_ORDER = ['dusk', 'peaks', 'glen', 'mist'];
+  const isPhotoScene = (id) => typeof id === 'string' && /^photo:(auto|own|dusk|peaks|glen|mist)$/.test(id);
+  const photoFile = (id, kind = '') => `photos/${id}${kind}.${kind === '-fg' ? 'webp' : 'jpg'}`;
+  // Through the day: Mist at dawn, Glen by day, Dusk in the evening, Peaks at night.
+  function autoPhoto(st) {
+    if (!st.isDay) return 'peaks';
+    return st.t < 0.18 ? 'mist' : st.t > 0.8 ? 'dusk' : 'glen';
+  }
+  function photoFor(st) {
+    if (!isPhotoScene(state.scene)) return null;
+    const pick = state.scene.slice(6);
+    if (pick === 'own') {
+      if (!own.url) return null;
+      return { key: 'own', bg: own.url, fg: null, shade: 0.2 };
+    }
+    const id = pick === 'auto' ? autoPhoto(st) : pick;
+    return { key: id, bg: photoFile(id), fg: state.clockBehind ? photoFile(id, '-fg') : null, edge: PHOTOS[id].edge, night: PHOTOS[id].night, shade: PHOTOS[id].shade || 0.12 };
+  }
+
+  // Your own photo lives in this browser's IndexedDB, not in synced storage.
+  const own = { url: '', loaded: false };
+  function idb(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('aurora', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('photos');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('photos', mode);
+        const req = fn(tx.objectStore('photos'));
+        tx.oncomplete = () => { open.result.close(); resolve(req && req.result); };
+        tx.onerror = () => { open.result.close(); reject(tx.error); };
+      };
+    });
+  }
+  async function loadOwnPhoto() {
+    try {
+      const blob = await idb('readonly', (os) => os.get('own'));
+      if (own.url) URL.revokeObjectURL(own.url);
+      own.url = blob instanceof Blob ? URL.createObjectURL(blob) : '';
+    } catch { own.url = ''; }
+    own.loaded = true;
+  }
+  async function chooseOwnPhoto(file) {
+    if (!file || !/^image\//.test(file.type)) return toast('That file is not a photo.');
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
+      await idb('readwrite', (os) => os.put(blob, 'own'));
+      await loadOwnPhoto();
+      store.set('local', { ownPhotoAt: Date.now() });
+      setScene('photo:own');
+    } catch {
+      toast('Could not open that photo.');
+    }
+  }
+
+  // Cover the window, and line the foreground's edge up with the clock when it can.
+  function placePhoto(img, iw, ih, edge) {
+    const w = innerWidth, h = innerHeight;
+    const pad = state.photoBlur * 2; // blurred edges would show the page behind them
+    const W0 = w + pad * 2, H0 = h + pad * 2;
+    let H = Math.max(H0, W0 * ih / iw);
+    let top;
+    if (edge) {
+      const c = $('#clock').getBoundingClientRect();
+      const crest = c.top + c.height * 0.71 + pad;
+      H = Math.max(H, crest / edge, (H0 - crest) / (1 - edge));
+      top = crest - edge * H;
+    } else top = (H0 - H) / 2;
+    const W = H * iw / ih;
+    Object.assign(img.style, { width: `${W}px`, height: `${H}px`, left: `${(W0 - W) / 2 - pad}px`, top: `${top - pad}px` });
+  }
+  let shown = null;
+  function showPhoto(p) {
+    const wrap = $('#photo'), bg = wrap.querySelector('img'), fg = $('#photo-fg');
+    wrap.hidden = !p;
+    fg.hidden = !p || !p.fg;
+    document.documentElement.style.setProperty('--ph-dim', String(1 - state.photoDim));
+    document.documentElement.style.setProperty('--ph-blur', `${state.photoBlur}px`);
+    if (!p) { shown = null; return; }
+    wrap.style.setProperty('--ph-shade', String(p.shade));
+    const sig = `${p.bg}|${p.fg}`;
+    const layout = () => {
+      if (!bg.naturalWidth) return;
+      const edge = p.fg ? p.edge : 0;
+      placePhoto(bg, bg.naturalWidth, bg.naturalHeight, edge);
+      if (p.fg) placePhoto(fg, bg.naturalWidth, bg.naturalHeight, edge);
+    };
+    if (shown !== sig) {
+      shown = sig;
+      bg.classList.remove('ready');
+      fg.classList.remove('ready');
+      let waiting = p.fg ? 2 : 1;
+      const done = () => { if (--waiting === 0 && shown === sig) { layout(); bg.classList.add('ready'); if (p.fg) fg.classList.add('ready'); } };
+      bg.onload = done; bg.onerror = done;
+      fg.onload = done; fg.onerror = done;
+      bg.src = p.bg;
+      if (p.fg) fg.src = p.fg; else fg.removeAttribute('src');
+    } else layout();
+  }
+
   /* ---------- background picker ---------- */
   const TIMES = [['auto', 'Follow the sun'], ['day', 'Day'], ['dusk', 'Sunset'], ['night', 'Night']];
   function setScene(scene, time) {
+    const wasPhoto = document.body.classList.contains('photo');
     if (scene) state.scene = scene;
     if (time) state.sceneTime = time;
     store.set('sync', { scene: state.scene, sceneTime: state.sceneTime });
     renderSky();
+    // The clock is bigger over a photo, so the widgets may need to move.
+    if (wasPhoto !== document.body.classList.contains('photo')) renderBoard();
     if (popOpenFor($('#scene-btn'))) fillScenePicker(pop.node);
+  }
+  function setPhotoOpt(patch, save = true) {
+    Object.assign(state, patch);
+    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind });
+    renderSky();
   }
   function fillScenePicker(node) {
     const st = sunState(new Date());
     const e = (st.isDay ? 1 : -1) * Math.sin(Math.PI * st.t);
     const morning = st.isDay ? st.t < 0.5 : st.t > 0.5;
     const W = 132, H = 78;
-    const opts = [...A.scene.ORDER, 'glow'].map((id) => {
+    const opt = (id, thumb, label, onclick) => el('button', {
+      type: 'button', class: 'scene-opt', 'aria-pressed': String(state.scene === id), onclick: onclick || (() => setScene(id)),
+    }, [thumb, el('span', { text: label })]);
+    const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (ev) => chooseOwnPhoto(ev.target.files[0]) });
+    const photoThumb = (src) => el('span', { class: 'thumb photo-thumb', style: `background-image:url(${src})` });
+    const photos = [
+      ...PHOTO_ORDER.map((id) => opt(`photo:${id}`, photoThumb(photoFile(id, '-thumb')), PHOTOS[id].name)),
+      opt('photo:auto', el('span', { class: 'thumb auto-thumb' }, ['mist', 'glen', 'dusk', 'peaks'].map((id) => el('span', { style: `background-image:url(${photoFile(id, '-thumb')})` }))), 'Through the day'),
+      own.url
+        ? opt('photo:own', photoThumb(own.url), 'Your photo')
+        : opt('photo:own', el('span', { class: 'thumb own-thumb' }, [
+          (() => { const i = svg('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); i.append(svg('path', { d: 'M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19.5h14' })); return i; })(),
+          el('span', { text: 'Choose a photo' }),
+        ]), 'Your photo', () => file.click()),
+    ];
+    const drawn = [...A.scene.ORDER, 'glow'].map((id) => {
       const thumb = id === 'glow' ? el('span', { class: 'thumb glow-thumb' }) : svg('svg', { class: 'thumb', width: W, height: H, 'aria-hidden': 'true' });
       if (id !== 'glow') A.scene.draw(thumb, null, id, { w: W, h: H, horizon: H * 0.5, crest: H * 0.6, e, morning, sunX: W * 0.7, sunY: H * 0.3, stars: true });
-      return el('button', {
-        type: 'button', class: 'scene-opt', 'aria-pressed': String(state.scene === id),
-        onclick: () => setScene(id),
-      }, [thumb, el('span', { text: id === 'glow' ? 'Glow' : A.scene.SCENES[id].name })]);
+      return opt(id, thumb, id === 'glow' ? 'Glow' : A.scene.SCENES[id].name);
     });
+    const isPhoto = isPhotoScene(state.scene);
+    const isOwn = state.scene === 'photo:own';
+    const range = (label, key, max, step, fmt) => {
+      const out = el('output', { text: fmt(state[key]) });
+      const input = el('input', {
+        type: 'range', min: 0, max, step, value: String(state[key]), 'aria-label': label,
+        oninput: (ev) => { out.textContent = fmt(+ev.target.value); setPhotoOpt({ [key]: +ev.target.value }, false); },
+        onchange: (ev) => setPhotoOpt({ [key]: +ev.target.value }),
+      });
+      return el('label', { class: 'range-row' }, [el('span', { text: label }), input, out]);
+    };
     const times = el('div', { class: 'seg', role: 'group', 'aria-label': 'Time of day' }, TIMES.map(([v, l]) => el('button', {
       type: 'button', class: state.sceneTime === v ? 'on' : '', 'aria-pressed': String(state.sceneTime === v), text: l,
       onclick: () => setScene(null, v),
     })));
+    const behind = el('button', {
+      type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.clockBehind && !isOwn), 'aria-label': 'Clock behind the landscape', disabled: isOwn,
+      onclick: () => { setPhotoOpt({ clockBehind: !state.clockBehind }); fillScenePicker(node); },
+    });
+    const hint = state.scene === 'glow' ? 'Glow is the plain Aurora background.'
+      : isOwn ? 'Your photo stays in this browser. The clock sits on top of it, because only the built-in photos come with a cut-out of their foreground.'
+      : state.scene === 'photo:auto' ? 'Mist at dawn, Glen by day, Dusk in the evening and Peaks at night.'
+      : isPhoto ? 'Photos from BetterTab, MIT licence.'
+      : 'The sky and the land follow the real sun. Use your location in the Weather widget for exact sunrise and sunset.';
     node.replaceChildren(
       el('div', { class: 'pop-title', text: 'Background' }),
-      el('div', { class: 'scenes' }, opts),
-      el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: 'Time of day' }), times]),
-      el('div', { class: 'pop-hint', text: state.scene === 'glow' ? 'Glow is the plain Aurora background.' : 'The sky and the land follow the real sun. Use your location in the Weather widget for exact sunrise and sunset.' }),
+      el('div', { class: 'scene-sec', text: 'Photos' }),
+      el('div', { class: 'scenes' }, photos),
+      file,
+      ...(isOwn ? [el('div', { class: 'menu-row' }, [el('span'), el('button', { type: 'button', class: 'link-btn', text: 'Choose another photo', onclick: () => file.click() })])] : []),
+      ...(isPhoto ? [
+        el('div', { class: 'menu-row' }, [
+          el('span', { class: 'menu-text' }, [el('span', { class: 'menu-label', text: 'Clock behind the landscape' }), el('small', { text: isOwn ? 'Built-in photos only' : 'The land covers the bottom of the time' })]),
+          behind,
+        ]),
+        range('Dim', 'photoDim', 0.6, 0.05, (v) => `${Math.round(v * 100)}%`),
+        range('Blur', 'photoBlur', 20, 1, (v) => `${v}px`),
+      ] : []),
+      el('div', { class: 'scene-sec', text: 'Drawn scenes' }),
+      el('div', { class: 'scenes' }, drawn),
+      ...(!isPhoto || state.scene === 'photo:auto' ? [el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: 'Time of day' }), times])] : []),
+      el('div', { class: 'pop-hint', text: hint }),
     );
     const on = node.querySelector('.scene-opt[aria-pressed="true"]');
-    if (on && !node.contains(document.activeElement)) on.focus();
+    if (on && !node.contains(document.activeElement)) on.focus({ preventScroll: true });
   }
   function openScenePicker(btn) {
     if (popOpenFor(btn)) return closePop();
@@ -1110,15 +1285,25 @@
     }
   }
 
+  function readPhotoOpts(o) {
+    if (typeof o.photoDim === 'number' && o.photoDim >= 0 && o.photoDim <= 0.6) state.photoDim = o.photoDim;
+    if (typeof o.photoBlur === 'number' && o.photoBlur >= 0 && o.photoBlur <= 20) state.photoBlur = o.photoBlur;
+    if (typeof o.clockBehind === 'boolean') state.clockBehind = o.clockBehind;
+  }
+
   async function init() {
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime']), store.get('local', ['aurora', 'loc', 'weather'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
-    if (sync.scene === 'glow' || (A.scene && A.scene.SCENES[sync.scene])) state.scene = sync.scene;
+    if (sync.scene === 'glow' || isPhotoScene(sync.scene) || (A.scene && A.scene.SCENES[sync.scene])) state.scene = sync.scene;
+    readPhotoOpts(sync);
+    await loadOwnPhoto();
+    // A photo of your own chosen on another computer is not here: show the built-in ones instead.
+    if (state.scene === 'photo:own' && !own.url) state.scene = 'photo:auto';
     if (TIMES.some(([v]) => v === sync.sceneTime)) state.sceneTime = sync.sceneTime;
     applyAccent(Number.isInteger(sync.accent) && ACCENTS[sync.accent] ? sync.accent : 0);
 
@@ -1154,6 +1339,11 @@
     if (api.storage && api.storage.onChanged) {
       api.storage.onChanged.addListener((changes, area) => {
         if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
+        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind)) {
+          readPhotoOpts(Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.newValue])));
+          renderSky();
+        }
+        if (area === 'local' && changes.ownPhotoAt) loadOwnPhoto().then(() => { shown = null; renderSky(); });
         if (area === 'sync' && (changes.scene || changes.sceneTime)) {
           if (changes.scene && changes.scene.newValue) state.scene = changes.scene.newValue;
           if (changes.sceneTime && changes.sceneTime.newValue) state.sceneTime = changes.sceneTime.newValue;

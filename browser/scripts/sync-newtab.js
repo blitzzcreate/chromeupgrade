@@ -12,4 +12,4 @@ if (!fs.existsSync(src)) {
 }
 fs.mkdirSync(dst, { recursive: true });
 for (const f of ['newtab.html', 'newtab.css', 'newtab.js', 'widgets.js', 'scene.js', 'sun.js']) fs.copyFileSync(path.join(src, f), path.join(dst, f));
-fs.cpSync(path.join(src, 'icons'), path.join(dst, 'icons'), { recursive: true });
+for (const d of ['icons', 'photos']) fs.cpSync(path.join(src, d), path.join(dst, d), { recursive: true });

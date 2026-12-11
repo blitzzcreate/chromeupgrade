@@ -35,7 +35,13 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 
 - **Arc of light**: the light moves along the arc between sunrise and sunset. At night it
   becomes a moon under the horizon line and the page dims.
-- **Background scenes** (landscape button, top right): Hills, Mountains, Dunes or Sea, drawn
+- **Photo backgrounds** (landscape button, top right): Dusk, Peaks, Glen and Mist, or "Through
+  the day", which moves from Mist at dawn to Glen, Dusk and Peaks at night. The big clock sits
+  behind the hills and mountains in the photo. You can dim or blur the photo, or use a photo of your
+  own (the clock sits on top of it). The four photos come from
+  [BetterTab](https://github.com/rahul-codes-insta/better-tab) under its MIT licence; see
+  `extension/photos/`.
+- **Drawn scenes**: Hills, Mountains, Dunes or Sea, drawn
   in code, or the plain Aurora Glow. The big clock sits behind the front hill (or sinks into the
   sea). The sky and land follow the real sun through dawn, day, sunset and a starry night, or pick
   a fixed time of day. Your choice syncs with your Chrome profile.
@@ -63,5 +69,6 @@ Your apps, notes, tasks and layout are stored in your browser only. Weather need
 [Open-Meteo](https://open-meteo.com), which is also used to look up cities for the World clock.
 Without it, the arc assumes 6:30 AM to 6:30 PM. When you add an app, Aurora asks that site for its
 home-screen icon and, if it has none, Google's favicon service for its icon (once per app).
+A photo of your own stays in this browser and is not synced.
 
 To change where Ask goes, edit `ASK_URL` at the top of `extension/newtab.js`.

@@ -45,6 +45,17 @@ body.scened #clock { color: rgba(255, 255, 255, .95); text-shadow: 0 4px 40px rg
 body.scened #date, body.scened #sky text { text-shadow: 0 1px 8px rgba(0, 0, 0, .35); }
 body.scened #date { color: rgba(255, 255, 255, .88); }
 body.scened #sky text { fill: rgba(255, 255, 255, .8); }
+/* ---------- photo backgrounds: photo, then the clock, then the photo's foreground ---------- */
+#photo { position: fixed; inset: 0; overflow: hidden; background: #06080f; pointer-events: none; }
+#photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(4, 8, 18, var(--ph-shade, .12)), rgba(4, 8, 18, calc(var(--ph-shade, .12) * .6)) 45%, transparent 70%); }
+#photo-fg { position: fixed; z-index: 2; pointer-events: none; }
+.ph { position: absolute; max-width: none; opacity: 0; transition: opacity .35s; filter: brightness(var(--ph-dim, 1)) blur(var(--ph-blur, 0px)); }
+#photo-fg.ph { position: fixed; }
+.ph.ready { opacity: 1; }
+body.photo { background: #06080f; }
+body.photo #sky { display: none; }
+body.photo #clock { font-size: clamp(96px, min(19vw, 30vh), 260px); letter-spacing: -.035em; text-shadow: 0 3px 30px rgba(0, 0, 0, .22); }
+body.photo #date { color: rgba(255, 255, 255, .95); text-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 14px rgba(0, 0, 0, .4); }
 #sky text { font-size: 12px; fill: var(--muted); font-family: inherit; }
 
 /* ---------- top corners ---------- */
@@ -403,7 +414,25 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid rgb
 .seg.swatches button.on { background: transparent; box-shadow: 0 0 0 2px var(--accent); }
 
 .gallery-pop { width: 400px; }
-.scene-pop { width: 470px; }
+.scene-pop { width: 470px; max-height: calc(100vh - 96px); overflow: auto; }
+.scene-sec { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 6px 10px 8px; }
+.photo-thumb { background-size: cover; background-position: center; }
+.auto-thumb { display: grid !important; grid-template-columns: repeat(4, 1fr); }
+.auto-thumb span { background-size: cover; background-position: center; }
+.own-thumb { display: grid !important; place-items: center; align-content: center; gap: 2px; border: 1.5px dashed rgba(255, 255, 255, .25); box-sizing: border-box; color: var(--muted); font-size: 11px; font-weight: 500; box-shadow: none !important; }
+.scene-opt[aria-pressed="true"] .own-thumb { border-color: var(--accent); }
+.switch { position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; border: 0; padding: 0; background: rgba(255, 255, 255, .18); transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { left: 21px; }
+.switch:disabled { opacity: .4; cursor: default; }
+.menu-row .menu-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-row .menu-text small { font-size: 11px; color: var(--faint); }
+.range-row { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 10px; font-size: 13px; color: var(--muted); }
+.range-row span:first-child { width: 40px; }
+.range-row input { flex: 1; accent-color: var(--accent); }
+.range-row output { width: 38px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.link-btn { border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 600; padding: 4px 10px; }
 .scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 4px 6px; }
 .scene-opt { border: 0; background: transparent; padding: 4px; border-radius: 16px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; font-size: 12px; font-weight: 600; color: var(--muted); }
 .scene-opt .thumb { display: block; width: 100%; height: auto; aspect-ratio: 132 / 78; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
