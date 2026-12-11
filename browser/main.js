@@ -38,6 +38,15 @@ app.userAgentFallback = app.userAgentFallback
   .filter((t) => !/^(Electron|aurora[\w-]*|Aurora)\//i.test(t))
   .join(' ');
 
+// Google's sign-in page refuses browsers built on Electron. On that one host Aurora presents
+// itself as Firefox (which Google accepts) and drops Chromium's client-hint headers to match.
+// Added at the owner's request; Google may start rejecting this at any time.
+const GOOGLE_SIGNIN = /^https:\/\/accounts\.google\.com\//i;
+const FIREFOX_UA = `Mozilla/5.0 (${{
+  darwin: 'Macintosh; Intel Mac OS X 10.15',
+  win32: 'Windows NT 10.0; Win64; x64',
+}[process.platform] || 'X11; Linux x86_64'}; rv:155.0) Gecko/20100101 Firefox/155.0`;
+
 /* ---------------- persistent store ---------------- */
 let data = {};
 let dataFile = '';
@@ -806,6 +815,11 @@ ipcMain.handle('nt', (e, name, ...args) => {
 const decisions = new Map();
 function setupSession() {
   const ses = session.defaultSession;
+  ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (details, callback) => {
+    const headers = { ...details.requestHeaders, 'User-Agent': FIREFOX_UA };
+    for (const k of Object.keys(headers)) if (/^sec-ch-ua/i.test(k)) delete headers[k];
+    callback({ requestHeaders: headers });
+  });
   ses.setPermissionRequestHandler(async (wc, permission, callback, details) => {
     const url = details.requestingUrl || wc.getURL();
     if (url.startsWith('aurora://')) return callback(permission === 'geolocation');
@@ -995,6 +1009,13 @@ function buildMenu() {
 
 app.on('web-contents-created', (_e, wc) => {
   wc.on('will-attach-webview', (e) => e.preventDefault());
+  // Tabs and sign-in popups: match the page's own view of the browser (navigator.userAgent)
+  // to the Google sign-in workaround.
+  wc.on('did-start-navigation', (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return;
+    const want = GOOGLE_SIGNIN.test(details.url) ? FIREFOX_UA : app.userAgentFallback;
+    if (wc.getUserAgent() !== want) wc.setUserAgent(want);
+  });
 });
 app.on('second-instance', () => {
   if (!win) return;
