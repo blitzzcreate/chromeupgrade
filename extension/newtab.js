@@ -24,7 +24,7 @@
   const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
   const state = {
-    accent: 0, search: 'search', loc: null, weather: null, playing: null, closed: [],
+    accent: 0, scene: 'hills', sceneTime: 'auto', search: 'search', loc: null, weather: null, playing: null, closed: [],
     data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
   };
 
@@ -403,54 +403,132 @@
     (1 - t) ** 2 * p0[0] + 2 * t * (1 - t) * p1[0] + t * t * p2[0],
     (1 - t) ** 2 * p0[1] + 2 * t * (1 - t) * p1[1] + t * t * p2[1],
   ];
+  // Fixed times of day for people who want the scene to stay put.
+  const TIME_PRESETS = { day: { isDay: true, t: 0.42 }, dusk: { isDay: true, t: 0.975 }, night: { isDay: false, t: 0.45 } };
+  function sunState(now) {
+    const sun = sunWindow(now);
+    const preset = state.scene !== 'glow' && TIME_PRESETS[state.sceneTime];
+    if (preset) return { ...preset, sun, preset: true };
+    if (now >= sun.rise && now < sun.set) return { isDay: true, t: (now - sun.rise) / (sun.set - sun.rise), sun };
+    const DAY = 86400000;
+    const lastSet = now < sun.rise ? new Date(sun.set - DAY) : sun.set;
+    const nextRise = now < sun.rise ? sun.rise : new Date(+sun.rise + DAY);
+    return { isDay: false, t: Math.min(1, Math.max(0, (now - lastSet) / (nextRise - lastSet))), sun, nextRise };
+  }
   function renderSky() {
     const sky = $('#sky');
     const w = window.innerWidth, h = window.innerHeight;
     const accent = ACCENTS[state.accent][1];
-    const now = new Date();
-    const sun = sunWindow(now);
-    const isDay = now >= sun.rise && now < sun.set;
+    const st = sunState(new Date());
+    const { sun, isDay } = st;
+    const scened = state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
     sky.setAttribute('viewBox', `0 0 ${w} ${h}`);
     sky.replaceChildren();
-    document.body.classList.toggle('night', !isDay);
+    document.body.classList.toggle('scened', !!scened);
     let lx, ly;
 
-    if (isDay) {
+    if (isDay || scened) {
+      // In a scene the moon crosses the same arc at night that the sun does by day.
       const base = Math.min(250, h * 0.3);
       const p0 = [60, base], p1 = [w / 2, -base * 0.52], p2 = [w - 60, base];
-      const t = (now - sun.rise) / (sun.set - sun.rise);
-      [lx, ly] = quad(p0, p1, p2)(t);
-      sky.append(
-        svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1.5, 'stroke-dasharray': '3 8' }),
-        svg('circle', { cx: lx, cy: ly, r: 34, fill: accent, opacity: 0.22 }),
-        svg('circle', { cx: lx, cy: ly, r: 10, fill: accent }),
-        svg('circle', { cx: lx, cy: ly, r: 4, fill: '#fff' }),
-      );
-      if (sun.real) {
+      [lx, ly] = quad(p0, p1, p2)(st.t);
+      sky.append(svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1.5, 'stroke-dasharray': '3 8' }));
+      if (isDay) {
+        sky.append(
+          svg('circle', { cx: lx, cy: ly, r: 34, fill: accent, opacity: 0.22 }),
+          svg('circle', { cx: lx, cy: ly, r: 10, fill: scened ? '#fff4dc' : accent }),
+          svg('circle', { cx: lx, cy: ly, r: 4, fill: '#fff' }),
+        );
+      } else {
+        sky.append(
+          svg('circle', { cx: lx, cy: ly, r: 30, fill: '#dfe6ff', opacity: 0.14 }),
+          svg('circle', { cx: lx, cy: ly, r: 10, fill: '#eef2ff' }),
+          svg('circle', { cx: lx + 4, cy: ly - 3, r: 8.5, fill: 'rgba(10,16,40,.55)' }),
+        );
+      }
+      if (sun.real && !st.preset && isDay) {
         sky.append(
           svg('text', { x: p0[0], y: base + 24 }, fmtTime(sun.rise)),
           svg('text', { x: p2[0], y: base + 24, 'text-anchor': 'end' }, fmtTime(sun.set)),
         );
+      } else if (sun.real && !st.preset && st.nextRise) {
+        sky.append(svg('text', { x: p2[0], y: base + 24, 'text-anchor': 'end' }, `Sunrise ${fmtTime(st.nextRise)}`));
       }
     } else {
       // Night: a horizon with the moon travelling beneath it until sunrise.
-      const DAY = 86400000;
-      const lastSet = now < sun.rise ? new Date(sun.set - DAY) : sun.set;
-      const nextRise = now < sun.rise ? sun.rise : new Date(+sun.rise + DAY);
-      const t = Math.min(1, Math.max(0, (now - lastSet) / (nextRise - lastSet)));
       const x1 = Math.max(320, w * 0.7);
       const p0 = [60, 40], p1 = [(60 + x1) / 2, 150], p2 = [x1, 40];
-      [lx, ly] = quad(p0, p1, p2)(t);
+      [lx, ly] = quad(p0, p1, p2)(st.t);
       sky.append(
         svg('path', { d: `M60 40H${x1}`, stroke: 'rgba(255,255,255,.24)', 'stroke-width': 1 }),
         svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1.5, 'stroke-dasharray': '2 8' }),
         svg('circle', { cx: lx, cy: ly, r: 30, fill: '#dfe6ff', opacity: 0.14 }),
         svg('circle', { cx: lx, cy: ly, r: 10, fill: '#eef2ff' }),
       );
-      if (sun.real) sky.append(svg('text', { x: 60, y: 28 }, `Sunrise ${fmtTime(nextRise)}`));
+      if (sun.real) sky.append(svg('text', { x: 60, y: 28 }, `Sunrise ${fmtTime(st.nextRise)}`));
     }
     document.documentElement.style.setProperty('--glow-x', `${(lx / w) * 100}%`);
     document.documentElement.style.setProperty('--glow-y', `${(ly / h) * 100}%`);
+
+    // e: how high the sun is, 1 at noon, 0 at sunrise and sunset, -1 in the middle of the night.
+    const e = (isDay ? 1 : -1) * Math.sin(Math.PI * st.t);
+    const morning = isDay ? st.t < 0.5 : st.t > 0.5;
+    const back = $('#scene-back'), front = $('#scene-front');
+    if (scened) {
+      const c = $('#clock').getBoundingClientRect();
+      const crest = c.top + c.height * 0.71; // across the bottom of the digits
+      A.scene.draw(back, front, state.scene, { w, h, horizon: crest - Math.max(30, h * 0.05), crest, e, morning, sunX: lx, sunY: ly });
+      const L = A.scene.light(e, morning);
+      document.body.classList.toggle('night', L.day < 0.3);
+    } else {
+      back.replaceChildren();
+      front.replaceChildren();
+      document.body.classList.toggle('night', !isDay);
+    }
+    state.sunE = e;
+    state.morning = morning;
+  }
+
+  /* ---------- background picker ---------- */
+  const TIMES = [['auto', 'Follow the sun'], ['day', 'Day'], ['dusk', 'Sunset'], ['night', 'Night']];
+  function setScene(scene, time) {
+    if (scene) state.scene = scene;
+    if (time) state.sceneTime = time;
+    store.set('sync', { scene: state.scene, sceneTime: state.sceneTime });
+    renderSky();
+    if (popOpenFor($('#scene-btn'))) fillScenePicker(pop.node);
+  }
+  function fillScenePicker(node) {
+    const st = sunState(new Date());
+    const e = (st.isDay ? 1 : -1) * Math.sin(Math.PI * st.t);
+    const morning = st.isDay ? st.t < 0.5 : st.t > 0.5;
+    const W = 132, H = 78;
+    const opts = [...A.scene.ORDER, 'glow'].map((id) => {
+      const thumb = id === 'glow' ? el('span', { class: 'thumb glow-thumb' }) : svg('svg', { class: 'thumb', width: W, height: H, 'aria-hidden': 'true' });
+      if (id !== 'glow') A.scene.draw(thumb, null, id, { w: W, h: H, horizon: H * 0.5, crest: H * 0.6, e, morning, sunX: W * 0.7, sunY: H * 0.3, stars: true });
+      return el('button', {
+        type: 'button', class: 'scene-opt', 'aria-pressed': String(state.scene === id),
+        onclick: () => setScene(id),
+      }, [thumb, el('span', { text: id === 'glow' ? 'Glow' : A.scene.SCENES[id].name })]);
+    });
+    const times = el('div', { class: 'seg', role: 'group', 'aria-label': 'Time of day' }, TIMES.map(([v, l]) => el('button', {
+      type: 'button', class: state.sceneTime === v ? 'on' : '', 'aria-pressed': String(state.sceneTime === v), text: l,
+      onclick: () => setScene(null, v),
+    })));
+    node.replaceChildren(
+      el('div', { class: 'pop-title', text: 'Background' }),
+      el('div', { class: 'scenes' }, opts),
+      el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: 'Time of day' }), times]),
+      el('div', { class: 'pop-hint', text: state.scene === 'glow' ? 'Glow is the plain Aurora background.' : 'The sky and the land follow the real sun. Use your location in the Weather widget for exact sunrise and sunset.' }),
+    );
+    const on = node.querySelector('.scene-opt[aria-pressed="true"]');
+    if (on && !node.contains(document.activeElement)) on.focus();
+  }
+  function openScenePicker(btn) {
+    if (popOpenFor(btn)) return closePop();
+    const node = openPop(btn, [], { cls: 'scene-pop', label: 'Background' });
+    fillScenePicker(node);
+    placePop();
   }
 
   /* ---------- weather (shared by the sky and the weather widget) ---------- */
@@ -1036,10 +1114,12 @@
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent']), store.get('local', ['aurora', 'loc', 'weather'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
+    if (sync.scene === 'glow' || (A.scene && A.scene.SCENES[sync.scene])) state.scene = sync.scene;
+    if (TIMES.some(([v]) => v === sync.sceneTime)) state.sceneTime = sync.sceneTime;
     applyAccent(Number.isInteger(sync.accent) && ACCENTS[sync.accent] ? sync.accent : 0);
 
     $('#search').addEventListener('submit', submitSearch);
@@ -1054,6 +1134,7 @@
     q.addEventListener('blur', () => setTimeout(() => { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
     q.addEventListener('focus', updateSuggest);
     $('#add-widget').addEventListener('click', (e) => openGallery(e.currentTarget));
+    $('#scene-btn').addEventListener('click', (e) => openScenePicker(e.currentTarget));
     $('#dock').addEventListener('keydown', dockKeys);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && pop.node) { const a = pop.anchor; closePop(); a.focus(); return; }
@@ -1073,6 +1154,11 @@
     if (api.storage && api.storage.onChanged) {
       api.storage.onChanged.addListener((changes, area) => {
         if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
+        if (area === 'sync' && (changes.scene || changes.sceneTime)) {
+          if (changes.scene && changes.scene.newValue) state.scene = changes.scene.newValue;
+          if (changes.sceneTime && changes.sceneTime.newValue) state.sceneTime = changes.sceneTime.newValue;
+          renderSky();
+        }
         // Another new tab changed things: follow along unless this one is in use.
         if (area === 'local' && changes.aurora && !document.hasFocus()) {
           const v = changes.aurora.newValue;

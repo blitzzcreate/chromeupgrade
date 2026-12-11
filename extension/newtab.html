@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="newtab.css">
 </head>
 <body>
+<svg id="scene-back" aria-hidden="true"></svg>
 <svg id="sky" aria-hidden="true"></svg>
 
 <nav id="modes" class="glass" aria-label="Mode"></nav>
@@ -16,12 +17,15 @@
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg>
     <span>Widgets</span>
   </button>
+  <button id="scene-btn" class="glass" type="button" aria-haspopup="dialog" aria-label="Background" title="Background">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16.5" cy="7.5" r="2.5"/><path d="M2.5 18.5c3-4.5 5.5-6.5 8-6.5s4 2 6 2 3.5-1 5-2M2.5 21.5h19"/></svg>
+  </button>
   <div id="accents" class="glass" role="group" aria-label="Accent color"></div>
 </div>
 
 <main>
-  <div id="clock" aria-live="off">--:--</div>
   <div id="date"></div>
+  <div id="clock" aria-live="off">--:--</div>
 
   <div class="search-wrap">
     <form id="search" class="glass" role="search">
@@ -39,6 +43,8 @@
   <div id="chips"></div>
 </main>
 
+<svg id="scene-front" aria-hidden="true"></svg>
+
 <div id="board" aria-label="Widgets"></div>
 
 <nav id="dock" class="glass" aria-label="Apps"></nav>
@@ -46,6 +52,7 @@
 <div id="toast" class="glass" role="status" hidden></div>
 
 <script src="sun.js"></script>
+<script src="scene.js"></script>
 <script src="newtab.js"></script>
 <script src="widgets.js"></script>
 </body>

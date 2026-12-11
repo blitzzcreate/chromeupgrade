@@ -35,6 +35,10 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 
 - **Arc of light**: the light moves along the arc between sunrise and sunset. At night it
   becomes a moon under the horizon line and the page dims.
+- **Background scenes** (landscape button, top right): Hills, Mountains, Dunes or Sea, drawn
+  in code, or the plain Aurora Glow. The big clock sits behind the front hill (or sinks into the
+  sea). The sky and land follow the real sun through dawn, day, sunset and a starry night, or pick
+  a fixed time of day. Your choice syncs with your Chrome profile.
 - **Home and Work modes** (top left): each mode has its own apps and widgets, so the same
   browser can feel different on a Sunday night and a Monday morning.
 - **Search / Ask**: one box for your apps and the web. Start typing anywhere on the page; your
