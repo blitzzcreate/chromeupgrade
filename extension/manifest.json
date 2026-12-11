@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Aurora New Tab",
+  "description": "A dark frosted-glass new tab page with a clock, an arc of light that follows the sun, search, a dock and a focus timer.",
+  "version": "0.1.0",
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "permissions": ["storage", "search", "sessions", "topSites", "favicon", "tabs", "geolocation"],
+  "host_permissions": ["https://api.open-meteo.com/*"]
+}

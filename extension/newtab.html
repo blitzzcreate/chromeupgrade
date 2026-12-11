@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Tab</title>
+<link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+<svg id="sky" aria-hidden="true"></svg>
+
+<div id="accents" class="glass" role="group" aria-label="Accent color">
+  <span class="accents-label">Accent</span>
+</div>
+
+<main>
+  <div id="clock" aria-live="off">--:--</div>
+  <div id="date"></div>
+
+  <form id="search" class="glass" role="search">
+    <div class="modes" role="group" aria-label="Search mode">
+      <button type="button" data-mode="search" class="on">Search</button>
+      <button type="button" data-mode="ask">Ask</button>
+    </div>
+    <svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search or enter website" placeholder="Search or enter website">
+    <kbd>/</kbd>
+  </form>
+
+  <div id="chips"></div>
+</main>
+
+<div id="status-card" class="glass" hidden></div>
+<button id="status-pill" class="glass" type="button" aria-expanded="false" aria-controls="status-card" hidden></button>
+
+<nav id="dock" class="glass" aria-label="Shortcuts"></nav>
+
+<script src="sun.js"></script>
+<script src="newtab.js"></script>
+</body>
+</html>
