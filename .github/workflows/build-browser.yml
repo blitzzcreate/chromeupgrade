@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# One build at a time, so two builds never mix files on the release.
+concurrency:
+  group: aurora-build
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
@@ -19,10 +24,10 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
-            ext: dmg
+            upload: dist/Aurora-arm64.dmg dist/Aurora-x64.dmg
           - os: windows-latest
             target: --win
-            ext: exe
+            upload: dist/Aurora-Setup.exe dist/Aurora-Setup.exe.blockmap dist/latest.yml
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -35,6 +40,8 @@ jobs:
           cache: npm
           cache-dependency-path: browser/package-lock.json
       - run: npm ci
+      # Every build gets a new version number so installed copies know to update.
+      - run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
       - run: npm run dist -- ${{ matrix.target }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -46,5 +53,5 @@ jobs:
         run: |
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --target "$GITHUB_SHA" --prerelease --title "Aurora (latest build)" \
-              --notes "Newest Aurora build. Windows: download Aurora-Setup-*.exe. Mac: Aurora-*-arm64.dmg for Apple silicon, Aurora-*-x64.dmg for Intel." || true
-          gh release upload latest dist/*.${{ matrix.ext }} --clobber
+              --notes "Newest Aurora build. Windows: Aurora-Setup.exe (updates itself after you install it). Mac: Aurora-arm64.dmg for Apple silicon, Aurora-x64.dmg for Intel." || true
+          gh release upload latest ${{ matrix.upload }} --clobber

@@ -273,6 +273,11 @@
     renderPanes();
     renderArc();
   }
+  A.on('update:ready', ({ version }) => {
+    $('#update-version').textContent = version;
+    $('#update').hidden = false;
+  });
+  $('#update-restart').onclick = () => A.cmd('restartToUpdate');
   A.on('state', (state) => { S = state; render(); });
   A.cmd('state').then((state) => { if (!S) { S = state; render(); } });
   setInterval(() => { if (S) renderArc(); }, 30000);

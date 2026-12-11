@@ -8,14 +8,16 @@ the Chrome extension in `../extension`.
 ## Get it
 
 **Download (no setup):** https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
-(`Aurora-Setup-*.exe` for Windows, `Aurora-*-arm64.dmg` for Apple silicon Macs, `Aurora-*-x64.dmg` for Intel Macs).
+(`Aurora-Setup.exe` for Windows, `Aurora-arm64.dmg` for Apple silicon Macs, `Aurora-x64.dmg` for Intel Macs).
 
 - **Mac:** open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel), drag Aurora to
   Applications. The app isn't signed by Apple yet, so the first time: open it, then go to
   System Settings → Privacy & Security → **Open Anyway**. If macOS says the app "is damaged", run
   `xattr -cr /Applications/Aurora.app` in Terminal once.
 - **Windows:** run the installer. SmartScreen may warn about an unknown publisher:
-  **More info → Run anyway**.
+  **More info → Run anyway**. After that Aurora updates itself: it checks when it opens and every
+  hour, downloads new versions in the background, and shows **Restart** at the bottom of the sidebar
+  (or installs the update the next time you quit).
 
 **Run from source:** install Node.js 20+, then in this folder run `npm install` and `npm start`.
 `npm run dist` builds an installer for the computer you run it on.
@@ -47,7 +49,8 @@ name above the tabs to rename it. Drag tabs to reorder.
 - No Chrome extensions, password manager, autofill or Chrome sync. Use your password manager's
   desktop app.
 - Some Google sign-ins may refuse unfamiliar browsers.
-- Security fixes arrive when Aurora is rebuilt with a newer Electron, not automatically.
+- Security fixes arrive when Aurora is rebuilt with a newer Electron. On Windows the rebuilt
+  version installs itself; on a Mac, download the new `.dmg` (Mac self-updates need Apple signing).
 - Each site asks before using your camera, microphone, location or notifications; answers last
   until you quit.
 

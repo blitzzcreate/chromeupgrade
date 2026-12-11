@@ -674,6 +674,27 @@ function spaceMenu(id) {
   ]).popup({ window: win });
 }
 
+/* ---------------- automatic updates (Windows) ---------------- */
+// Each GitHub build publishes the installer and latest.yml to the "latest" release.
+// Aurora checks there on launch and hourly, downloads in the background, and offers a restart.
+// macOS can't update itself until the app is signed with an Apple developer certificate.
+let autoUpdater = null;
+let updateReady = null;
+function setupUpdates() {
+  if (!app.isPackaged || process.platform !== 'win32' || process.env.AURORA_NO_UPDATES) return;
+  ({ autoUpdater } = require('electron-updater'));
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', (info) => {
+    updateReady = info.version;
+    send('update:ready', { version: info.version });
+  });
+  autoUpdater.on('error', (err) => console.warn('Aurora: update check failed', err && err.message));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 60 * 60 * 1000);
+}
+
 /* ---------------- commands from the UI ---------------- */
 const commands = {
   newTab: () => { closeOverlay(); openTab(); },
@@ -729,6 +750,7 @@ const commands = {
   reopenClosed: (cid) => { closeOverlay(); reopenClosed(cid); },
   suggest: (q, mode) => suggest(q, mode),
   state: () => snapshot(),
+  restartToUpdate: () => { if (updateReady) { saveSession(); flush(); autoUpdater.quitAndInstall(true, true); } },
   showDevTools: () => { const wc = activeWc(); if (wc) wc.toggleDevTools(); },
 };
 function isUiSender(e) {
@@ -850,7 +872,7 @@ function createWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.on('did-finish-load', push);
+  win.webContents.on('did-finish-load', () => { push(); if (updateReady) send('update:ready', { version: updateReady }); });
   win.webContents.loadURL(SHELL_URL);
   win.once('ready-to-show', () => win.show());
 
@@ -986,6 +1008,7 @@ app.whenReady().then(() => {
   restoreSession();
   buildMenu();
   createWindow();
+  setupUpdates();
   app.on('activate', () => { if (!win) createWindow(); });
 });
 app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });

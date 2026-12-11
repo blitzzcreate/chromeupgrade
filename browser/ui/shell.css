@@ -156,3 +156,13 @@ body.wco #topbar { padding-right: 150px; }
 #panes { position: fixed; inset: 0; pointer-events: none; }
 .pane { position: absolute; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 18px 50px rgba(0, 0, 0, .5); }
 .pane.active.split { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 30px color-mix(in srgb, var(--accent) 35%, transparent), 0 18px 50px rgba(0, 0, 0, .5); }
+
+/* update ready */
+#update {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 2px 10px; padding: 8px 8px 8px 12px; border-radius: 13px; font-size: 12px; color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, .04));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+#update b { color: var(--ink); font-weight: 600; }
+#update-restart { height: 26px; padding: 0 12px; border-radius: 9px; background: var(--accent); color: #06080f; font-weight: 600; font-size: 12px; }

@@ -49,7 +49,7 @@
         "NSCameraUsageDescription": "Websites you allow can use your camera.",
         "NSMicrophoneUsageDescription": "Websites you allow can use your microphone."
       },
-      "artifactName": "Aurora-${version}-${arch}.${ext}"
+      "artifactName": "Aurora-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -63,17 +63,24 @@
     },
     "nsis": {
       "oneClick": true,
-      "artifactName": "Aurora-Setup-${version}.${ext}"
+      "artifactName": "Aurora-Setup.${ext}"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "Network"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/blitzzcreate/chromeupgrade/releases/download/latest"
     }
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/blitzzcreate/chromeupgrade.git"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
