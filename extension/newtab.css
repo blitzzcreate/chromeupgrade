@@ -53,7 +53,7 @@ body.scened #sky text { fill: rgba(255, 255, 255, .8); }
 #photo-fg.ph { position: fixed; }
 .ph.ready { opacity: 1; }
 body.photo { background: #06080f; }
-body.photo #sky { display: none; }
+body.no-arc #sky { display: none; }
 body.photo #clock { font-size: clamp(96px, min(19vw, 30vh), 260px); letter-spacing: -.035em; text-shadow: 0 3px 30px rgba(0, 0, 0, .22); }
 body.photo #date { color: rgba(255, 255, 255, .95); text-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 14px rgba(0, 0, 0, .4); }
 #sky text { font-size: 12px; fill: var(--muted); font-family: inherit; }

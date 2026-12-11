@@ -33,8 +33,9 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   History that also finds open tabs; drag tabs to reorder or move them between Spaces. It shares
   Chrome's side panel with other extensions like Claude: switch between them from the panel's menu.
 
-- **Arc of light**: the light moves along the arc between sunrise and sunset. At night it
-  becomes a moon under the horizon line and the page dims.
+- **Path of the sun**: an arc above the clock, with a light that sits where the sun is now,
+  from sunrise at one end to sunset at the other. At night a moon takes the same path. It shows on
+  every background; turn it off in the Background panel.
 - **Photo backgrounds** (landscape button, top right): Dusk, Peaks, Glen and Mist, or "Through
   the day", which moves from Mist at dawn to Glen, Dusk and Peaks at night. The big clock sits
   behind the hills and mountains in the photo. You can dim or blur the photo, or use a photo of your

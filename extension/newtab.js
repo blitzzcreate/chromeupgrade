@@ -24,7 +24,7 @@
   const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
   const state = {
-    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
+    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, sunArc: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
     data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
   };
 
@@ -424,21 +424,30 @@
     const photo = photoFor(st);
     const scened = !photo && state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
     document.body.classList.toggle('photo', !!photo);
+    document.body.classList.toggle('no-arc', !state.sunArc);
     sky.setAttribute('viewBox', `0 0 ${w} ${h}`);
     sky.replaceChildren();
     document.body.classList.toggle('scened', !!(scened || photo));
     let lx, ly;
 
-    if (isDay || scened) {
-      // In a scene the moon crosses the same arc at night that the sun does by day.
-      const base = Math.min(250, h * 0.3);
-      const p0 = [60, base], p1 = [w / 2, -base * 0.52], p2 = [w - 60, base];
+    // The path of the sun: an arc over the top of the page that stays above the date and the clock.
+    // The light sits where the sun is now; at night a moon takes the same path.
+    {
+      const d = $('#date').getBoundingClientRect(), c = $('#clock').getBoundingClientRect();
+      const ends = Math.min(h - 40, c.top + c.height * 0.35); // the legs come down beside the clock
+      const apex = Math.max(34, d.top - 64);
+      // About as wide as the clock plus room either side, so the widgets at the edges don't hide the light.
+      const half = Math.min(w / 2 - 48, Math.max(260, c.width / 2 + 130));
+      const x0 = w / 2 - half, x2 = w / 2 + half;
+      const p0 = [x0, ends], p1 = [w / 2, 2 * apex - ends], p2 = [x2, ends];
       [lx, ly] = quad(p0, p1, p2)(st.t);
-      sky.append(svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1.5, 'stroke-dasharray': '3 8' }));
+      sky.append(svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: scened || photo ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.2)', 'stroke-width': 1.5, 'stroke-dasharray': isDay ? '3 8' : '2 8' }));
       if (isDay) {
+        const warm = st.t < 0.12 || st.t > 0.88;
+        const glow = scened || photo ? (warm ? '#ffb45e' : '#ffe2a8') : accent;
         sky.append(
-          svg('circle', { cx: lx, cy: ly, r: 34, fill: accent, opacity: 0.22 }),
-          svg('circle', { cx: lx, cy: ly, r: 10, fill: scened ? '#fff4dc' : accent }),
+          svg('circle', { cx: lx, cy: ly, r: 30, fill: glow, opacity: 0.25 }),
+          svg('circle', { cx: lx, cy: ly, r: 10, fill: scened || photo ? '#fff1d6' : accent }),
           svg('circle', { cx: lx, cy: ly, r: 4, fill: '#fff' }),
         );
       } else {
@@ -450,24 +459,12 @@
       }
       if (sun.real && !st.preset && isDay) {
         sky.append(
-          svg('text', { x: p0[0], y: base + 24 }, fmtTime(sun.rise)),
-          svg('text', { x: p2[0], y: base + 24, 'text-anchor': 'end' }, fmtTime(sun.set)),
+          svg('text', { x: p0[0], y: ends + 22 }, fmtTime(sun.rise)),
+          svg('text', { x: p2[0], y: ends + 22, 'text-anchor': 'end' }, fmtTime(sun.set)),
         );
       } else if (sun.real && !st.preset && st.nextRise) {
-        sky.append(svg('text', { x: p2[0], y: base + 24, 'text-anchor': 'end' }, `Sunrise ${fmtTime(st.nextRise)}`));
+        sky.append(svg('text', { x: p2[0], y: ends + 22, 'text-anchor': 'end' }, `Sunrise ${fmtTime(st.nextRise)}`));
       }
-    } else {
-      // Night: a horizon with the moon travelling beneath it until sunrise.
-      const x1 = Math.max(320, w * 0.7);
-      const p0 = [60, 40], p1 = [(60 + x1) / 2, 150], p2 = [x1, 40];
-      [lx, ly] = quad(p0, p1, p2)(st.t);
-      sky.append(
-        svg('path', { d: `M60 40H${x1}`, stroke: 'rgba(255,255,255,.24)', 'stroke-width': 1 }),
-        svg('path', { d: `M${p0[0]} ${p0[1]} Q${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]}`, fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1.5, 'stroke-dasharray': '2 8' }),
-        svg('circle', { cx: lx, cy: ly, r: 30, fill: '#dfe6ff', opacity: 0.14 }),
-        svg('circle', { cx: lx, cy: ly, r: 10, fill: '#eef2ff' }),
-      );
-      if (sun.real) sky.append(svg('text', { x: 60, y: 28 }, `Sunrise ${fmtTime(st.nextRise)}`));
     }
     document.documentElement.style.setProperty('--glow-x', `${(lx / w) * 100}%`);
     document.documentElement.style.setProperty('--glow-y', `${(ly / h) * 100}%`);
@@ -625,7 +622,7 @@
   }
   function setPhotoOpt(patch, save = true) {
     Object.assign(state, patch);
-    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind });
+    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind, sunArc: state.sunArc });
     renderSky();
   }
   function fillScenePicker(node) {
@@ -694,6 +691,13 @@
       el('div', { class: 'scene-sec', text: 'Drawn scenes' }),
       el('div', { class: 'scenes' }, drawn),
       ...(!isPhoto || state.scene === 'photo:auto' ? [el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: 'Time of day' }), times])] : []),
+      el('div', { class: 'menu-row' }, [
+        el('span', { class: 'menu-text' }, [el('span', { class: 'menu-label', text: 'Path of the sun' }), el('small', { text: 'A light above the clock that moves with the time of day' })]),
+        el('button', {
+          type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.sunArc), 'aria-label': 'Path of the sun',
+          onclick: () => { setPhotoOpt({ sunArc: !state.sunArc }); fillScenePicker(node); },
+        }),
+      ]),
       el('div', { class: 'pop-hint', text: hint }),
     );
     const on = node.querySelector('.scene-opt[aria-pressed="true"]');
@@ -1289,13 +1293,14 @@
     if (typeof o.photoDim === 'number' && o.photoDim >= 0 && o.photoDim <= 0.6) state.photoDim = o.photoDim;
     if (typeof o.photoBlur === 'number' && o.photoBlur >= 0 && o.photoBlur <= 20) state.photoBlur = o.photoBlur;
     if (typeof o.clockBehind === 'boolean') state.clockBehind = o.clockBehind;
+    if (typeof o.sunArc === 'boolean') state.sunArc = o.sunArc;
   }
 
   async function init() {
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind']), store.get('local', ['aurora', 'loc', 'weather'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind', 'sunArc']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
@@ -1339,7 +1344,7 @@
     if (api.storage && api.storage.onChanged) {
       api.storage.onChanged.addListener((changes, area) => {
         if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
-        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind)) {
+        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind || changes.sunArc)) {
           readPhotoOpts(Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.newValue])));
           renderSky();
         }
