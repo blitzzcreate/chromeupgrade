@@ -7,19 +7,31 @@ Two ways to use the Aurora design:
 - **`chrome-theme/`**: Aurora colours for Chrome's tabs and toolbar. Download [Aurora-Theme.zip](https://github.com/blitzzcreate/chromeupgrade/releases/download/latest/Aurora-Theme.zip), extract it, and load it like the extension below (Load unpacked).
 - **`extension/`**: just the new tab page, as an extension inside Chrome or Vivaldi (below).
 
-## Aurora New Tab (Chrome extension)
+## Aurora for Chrome (extension + theme)
 
-A dark glass new tab page for Chrome: a thin clock, one search bar, a Mac-style dock,
-and an arc of light that follows the real time of day.
+The closest Chrome allows to the Aurora browser, while keeping every Chrome extension (including
+Claude in Chrome) and Google sign-in:
+
+- **Aurora-NewTab.zip** (this `extension/` folder): the Aurora new tab page **and** the Aurora sidebar.
+- **Aurora-Theme.zip** (`chrome-theme/`): Aurora colours for Chrome's tabs, toolbar and address bar.
+
+Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 
 ### Install
 
 1. Open `chrome://extensions`
 2. Turn on **Developer mode** (top right)
-3. Click **Load unpacked** and choose the `extension/` folder
+3. Click **Load unpacked** and choose the extracted **Aurora-NewTab** folder; do the same for **Aurora-Theme**
 4. Open a new tab. Chrome asks once whether to keep the new page: choose **Keep it**
+5. Pin the Aurora button: click the puzzle-piece icon next to the address bar, then the pin next to **Aurora**
 
 ### What it does
+
+- **Aurora sidebar** (click the Aurora button or press **Alt+A**): your tabs as a vertical list with
+  the arc of light and time on top; **Spaces** made from Chrome tab groups (pick one to show it and
+  fold the others away, **+** makes a new one, double-click to rename); a one bar for Search / Ask /
+  History that also finds open tabs; drag tabs to reorder or move them between Spaces. It shares
+  Chrome's side panel with other extensions like Claude: switch between them from the panel's menu.
 
 - **Arc of light**: the light moves along the arc between sunrise and sunset. At night it
   becomes a moon under the horizon line and the page dims.

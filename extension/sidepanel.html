@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header id="head">
+  <svg id="arc" viewBox="0 0 300 64" aria-hidden="true"></svg>
+  <div class="meta">
+    <span id="time"></span>
+    <span id="space-label"></span>
+  </div>
+</header>
+
+<form id="bar" role="search" autocomplete="off">
+  <div class="modes" role="tablist" aria-label="Mode">
+    <button type="button" role="tab" data-mode="search" class="on" aria-selected="true">Search</button>
+    <button type="button" role="tab" data-mode="ask" aria-selected="false">Ask</button>
+    <button type="button" role="tab" data-mode="history" aria-selected="false">History</button>
+  </div>
+  <input id="q" type="text" spellcheck="false" placeholder="Search tabs or the web" aria-label="Search tabs or the web" aria-controls="results">
+  <ol id="results" role="listbox" aria-label="Suggestions" hidden></ol>
+</form>
+
+<nav id="spaces" aria-label="Spaces"></nav>
+
+<button id="new-tab" type="button" class="row"><span class="plus" aria-hidden="true"></span><span>New tab</span></button>
+<ol id="tabs" aria-label="Tabs"></ol>
+
+<script src="sun.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>
