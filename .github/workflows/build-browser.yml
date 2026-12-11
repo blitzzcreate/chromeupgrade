@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -19,9 +19,11 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
+            ext: dmg
             files: browser/dist/*.dmg
           - os: windows-latest
             target: --win
+            ext: exe
             files: browser/dist/*.exe
     runs-on: ${{ matrix.os }}
     defaults:
@@ -44,3 +46,13 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
           retention-days: 30
+      - name: Publish to the "latest" release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --target "$GITHUB_SHA" --prerelease --title "Aurora (latest build)" \
+              --notes "Newest Aurora build. Windows: download Aurora-Setup-*.exe. Mac: Aurora-*-arm64.dmg for Apple silicon, Aurora-*-x64.dmg for Intel." || true
+          gh release upload latest dist/*.${{ matrix.ext }} --clobber

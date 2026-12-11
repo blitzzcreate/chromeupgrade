@@ -48,7 +48,8 @@
         "NSLocationWhenInUseUsageDescription": "Aurora uses your location for weather and sunrise and sunset times on the new tab page.",
         "NSCameraUsageDescription": "Websites you allow can use your camera.",
         "NSMicrophoneUsageDescription": "Websites you allow can use your microphone."
-      }
+      },
+      "artifactName": "Aurora-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -61,7 +62,8 @@
       ]
     },
     "nsis": {
-      "oneClick": true
+      "oneClick": true,
+      "artifactName": "Aurora-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
