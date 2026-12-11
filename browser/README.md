@@ -7,14 +7,14 @@ the Chrome extension in `../extension`.
 
 ## Get it
 
-**Download (no setup):** open the repository's **Actions** tab on GitHub, pick the latest
-"Build Aurora browser" run, and download **Aurora-macOS** or **Aurora-Windows** under Artifacts.
+**Download (no setup):** https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
+(`Aurora-Setup-*.exe` for Windows, `Aurora-*-arm64.dmg` for Apple silicon Macs, `Aurora-*-x64.dmg` for Intel Macs).
 
-- **Mac:** unzip, open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel), drag Aurora to
+- **Mac:** open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel), drag Aurora to
   Applications. The app isn't signed by Apple yet, so the first time: open it, then go to
   System Settings → Privacy & Security → **Open Anyway**. If macOS says the app "is damaged", run
   `xattr -cr /Applications/Aurora.app` in Terminal once.
-- **Windows:** unzip and run the installer. SmartScreen may warn about an unknown publisher:
+- **Windows:** run the installer. SmartScreen may warn about an unknown publisher:
   **More info → Run anyway**.
 
 **Run from source:** install Node.js 20+, then in this folder run `npm install` and `npm start`.

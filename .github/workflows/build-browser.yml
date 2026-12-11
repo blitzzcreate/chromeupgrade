@@ -20,11 +20,9 @@ jobs:
           - os: macos-latest
             target: --mac
             ext: dmg
-            files: browser/dist/*.dmg
           - os: windows-latest
             target: --win
             ext: exe
-            files: browser/dist/*.exe
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -40,12 +38,6 @@ jobs:
       - run: npm run dist -- ${{ matrix.target }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v5
-        with:
-          name: Aurora-${{ runner.os }}
-          path: ${{ matrix.files }}
-          if-no-files-found: error
-          retention-days: 30
       - name: Publish to the "latest" release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         shell: bash
