@@ -30,6 +30,7 @@ the Chrome extension in `../extension`.
 | ⌘L / click the address pill | One bar: go to a site or search |
 | ⌘K | One bar (also finds open tabs and commands) |
 | ⌘J | Ask Claude about this page |
+| Shift-click a link | Peek at it (Space to expand, ⌘↵ to keep as a tab, Esc to close) |
 | Tab (in the one bar) | Switch between Search, Ask and History |
 | ⌘Y | History |
 | ⌘\ | Split view with your previous tab |
@@ -40,6 +41,12 @@ the Chrome extension in `../extension`.
 | ⌘1–9, Ctrl+Tab | Jump between tabs |
 | ⌘⌥← / → | Previous / next Space |
 | ⇧⌘N | New Space |
+
+**Peek**: look at a link without leaving the page. **Shift-click** a link for a small card right
+by the link (press Space or Expand to make it big), or right-click a link and choose **Open Link in
+Peek** for the big floating card. It's a real page: scroll, click, sign in. Keep it with **Open as
+tab** (⌘↵), **Open in split** (⌘\\) or **Ask**, all without reloading; close it with Esc, ⌘W, the ×,
+or a click outside. Nothing is added to your tabs unless you keep it.
 
 **Ask about this page** (⌘J, the one bar's Ask mode, or right-click the page): type a question, or
 just press Enter to summarize. Claude opens in split view beside the page with your question, the

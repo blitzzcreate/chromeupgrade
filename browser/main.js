@@ -325,7 +325,12 @@ function wire(t) {
     // Web pages may not navigate into Aurora's own pages.
     if (url.startsWith('aurora:') && !wc.getURL().startsWith('aurora:')) e.preventDefault();
   });
-  wc.setWindowOpenHandler(({ url, disposition }) => {
+  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    // Shift-click on a link: a quick look in a mini Peek instead of a new window.
+    if (disposition === 'new-window' && !features && isWeb(url)) {
+      setImmediate(() => openPeek(url, 'mini', t.id));
+      return { action: 'deny' };
+    }
     if (disposition === 'new-window') {
       // Real popups (sign-in windows) keep their link to the opener.
       return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, backgroundColor: '#ffffff' } };
@@ -333,7 +338,8 @@ function wire(t) {
     if (isWeb(url)) openTab(url, { background: disposition === 'background-tab', after: t.id, spaceId: t.spaceId });
     return { action: 'deny' };
   });
-  wc.on('context-menu', (_e, p) => pageMenu(t, p));
+  wc.on('context-menu', (_e, p) => { if (t.view && t.view.webContents === wc) pageMenu(t, p); });
+  wc.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') t.lastDown = { x: m.x, y: m.y, at: Date.now() }; });
 }
 function captureThumb(t) {
   if (!t || !t.view || !t.attached) return Promise.resolve();
@@ -374,6 +380,11 @@ function layout() {
   if (overlayOpen) {
     win.contentView.addChildView(overlay); // re-adding moves it to the top
     overlay.setBounds({ x: 0, y: 0, width: W, height: H });
+  }
+  if (peek && overlayOpen) {
+    win.contentView.addChildView(peek.view);
+    peek.view.setBounds(peekRects().page);
+    sendPeek();
   }
 }
 
@@ -432,6 +443,7 @@ function push() {
 const activeTab = () => { const s = space(); return s && tabs.get(s.activeTab); };
 const activeWc = () => { const t = activeTab(); return t && t.view ? t.view.webContents : null; };
 function focusActive() {
+  if (peek) { peek.view.webContents.focus(); return; }
   if (overlayOpen) return;
   const t = activeTab();
   if (t) ensureView(t).webContents.focus();
@@ -550,6 +562,140 @@ function splitWith(id) {
   saveSession();
 }
 
+/* ---------------- peek ---------------- */
+// A real page in a glass card over the current tab. Nothing joins your tabs unless you keep it.
+let peek = null; // { view, mode: 'card' | 'mini', from, anchor, title, url, loading, alive }
+const PEEK_HEAD = 48;
+function peekRects() {
+  const [W, H] = win.getContentSize();
+  const left = data.ui.sidebarHidden ? GAP : SIDEBAR_W;
+  const area = { x: left, y: TOP_H, width: Math.max(0, W - left - GAP), height: Math.max(0, H - TOP_H - GAP) };
+  let card;
+  if (peek.mode === 'card') {
+    const w = Math.max(320, Math.min(880, area.width - 64));
+    card = { x: Math.round(area.x + (area.width - w) / 2), y: area.y + 22, width: Math.round(w), height: Math.max(240, area.height - 44) };
+  } else {
+    const w = Math.min(440, area.width - 24), h = Math.min(340, area.height - 24);
+    const a = peek.anchor || { x: area.x + area.width / 2, y: area.y + 120 };
+    const x = Math.max(area.x + 12, Math.min(a.x - 70, area.x + area.width - w - 12));
+    let y = a.y + 16;
+    if (y + h > area.y + area.height - 12) y = Math.max(area.y + 12, a.y - h - 16);
+    card = { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+  }
+  const pad = 6;
+  const page = { x: card.x + pad, y: card.y + PEEK_HEAD, width: card.width - pad * 2, height: card.height - PEEK_HEAD - pad };
+  return { card, page };
+}
+function peekInfo() {
+  if (!peek) return null;
+  const wc = peek.view.webContents;
+  const url = wc.getURL() || peek.url;
+  return {
+    mode: peek.mode, url, host: hostOf(url).replace(/^www\./, ''), title: wc.getTitle() || peek.title || hostOf(url),
+    favicon: faviconUrl({ url, favRev: 0 }), loading: peek.loading, canBack: wc.navigationHistory.canGoBack(), ...peekRects(),
+  };
+}
+const sendPeek = () => { if (peek && overlay && !overlay.webContents.isDestroyed()) overlay.webContents.send('peek', peekInfo()); };
+function openPeek(url, mode = 'card', fromId) {
+  if (!isWeb(url) || !win) return;
+  if (peek) closePeek(false);
+  const from = tabs.get(fromId) || activeTab();
+  let anchor = null;
+  if (mode === 'mini' && from && from.lastDown && Date.now() - from.lastDown.at < 3000) {
+    const pane = panes.find((p) => p.id === from.id);
+    if (pane) anchor = { x: pane.x + from.lastDown.x, y: pane.y + from.lastDown.y };
+  }
+  const view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload', 'newtab.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } });
+  view.setBackgroundColor('#ffffff');
+  if (typeof view.setBorderRadius === 'function') view.setBorderRadius(12);
+  const p = { view, mode, from: from ? from.id : null, anchor, title: '', url, loading: true, alive: true };
+  peek = p;
+  const wc = view.webContents;
+  const live = () => p.alive && peek === p;
+  wc.on('did-start-loading', () => { if (live()) { p.loading = true; sendPeek(); } });
+  wc.on('did-stop-loading', () => { if (live()) { p.loading = false; sendPeek(); } });
+  wc.on('page-title-updated', (_e, title) => { if (live()) { p.title = title; sendPeek(); } });
+  wc.on('did-navigate', (_e, u) => { if (live()) { p.url = u; recordVisit(u, wc.getTitle()); sendPeek(); } });
+  wc.on('did-navigate-in-page', (_e, u, main) => { if (live() && main) { p.url = u; sendPeek(); } });
+  wc.on('will-navigate', (e, u) => { if (live() && u.startsWith('aurora:')) e.preventDefault(); });
+  wc.setWindowOpenHandler(({ url: u, disposition, features }) => {
+    if (!live()) return { action: 'deny' };
+    if (disposition === 'new-window' && features) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, backgroundColor: '#ffffff' } };
+    if (!isWeb(u)) return { action: 'deny' };
+    if (disposition === 'new-window') { wc.loadURL(u); return { action: 'deny' }; } // shift-click inside a Peek stays in it
+    const at = tabs.get(p.from) || activeTab();
+    openTab(u, { background: true, after: at && at.id, spaceId: at && at.spaceId });
+    return { action: 'deny' };
+  });
+  wc.on('before-input-event', (e, input) => {
+    if (!live() || input.type !== 'keyDown') return;
+    const mod = input.meta || input.control;
+    if (input.key === 'Escape') { e.preventDefault(); closePeek(); }
+    else if (mod && input.key === 'Enter') { e.preventDefault(); keepPeek('tab'); }
+    else if (p.mode === 'mini' && input.key === ' ' && !mod && !input.alt) { e.preventDefault(); expandPeek(); }
+  });
+  wc.on('context-menu', (_e, m) => {
+    if (!live()) return;
+    const items = [];
+    if (m.linkURL && isWeb(m.linkURL)) items.push({ label: 'Open Link in New Tab', click: () => { const at = tabs.get(p.from) || activeTab(); openTab(m.linkURL, { background: true, after: at && at.id }); } }, { label: 'Copy Link', click: () => clipboard.writeText(m.linkURL) }, { type: 'separator' });
+    if (m.selectionText) items.push({ role: 'copy' }, { type: 'separator' });
+    items.push(
+      { label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Reload', click: () => wc.reload() },
+      { type: 'separator' },
+      { label: 'Open as Tab', click: () => keepPeek('tab') },
+      { label: 'Open in Split View', click: () => keepPeek('split') },
+      { label: 'Close Peek', click: () => closePeek() },
+    );
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
+  wc.loadURL(url).catch(() => {});
+  openOverlay({ mode: 'peek', peek: peekInfo() });
+  wc.focus();
+}
+function closePeek(alsoOverlay = true) {
+  const p = peek;
+  if (!p) return;
+  p.alive = false;
+  peek = null;
+  if (win && !win.isDestroyed()) win.contentView.removeChildView(p.view);
+  if (!p.view.webContents.isDestroyed()) p.view.webContents.close();
+  if (alsoOverlay) closeOverlay();
+}
+function expandPeek() {
+  if (!peek || peek.mode === 'card') return;
+  peek.mode = 'card';
+  layout();
+  sendPeek();
+}
+// Keep the page: it becomes a real tab, with its history, scroll and sign-ins as they are.
+function keepPeek(how = 'tab') {
+  const p = peek;
+  if (!p) return null;
+  p.alive = false;
+  peek = null;
+  win.contentView.removeChildView(p.view);
+  closeOverlay();
+  const from = tabs.get(p.from) || activeTab();
+  const s = from ? space(from.spaceId) : space();
+  const wc = p.view.webContents;
+  const t = makeTab(s.id, wc.getURL() || p.url, wc.getTitle() || p.url);
+  t.view = p.view;
+  if (typeof p.view.setBorderRadius === 'function') p.view.setBorderRadius(12);
+  p.view.setBackgroundColor('#06080f');
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wire(t);
+  const i = from ? s.tabIds.indexOf(from.id) : -1;
+  if (i >= 0) s.tabIds.splice(i + 1, 0, t.id); else s.tabIds.push(t.id);
+  if (from && s.id === activeSpace) activate(from.id);
+  if (how === 'split' && from) splitWith(t.id);
+  else activate(t.id);
+  if (how === 'ask') openBar('ask', { attach: true });
+  push();
+  saveSession();
+  return t;
+}
+
 /* ---------------- overlay (one bar, overview) ---------------- */
 function openOverlay(payload) {
   overlayOpen = true;
@@ -558,6 +704,7 @@ function openOverlay(payload) {
   if (overlay.webContents.isLoading()) overlay.webContents.once('did-finish-load', go); else go();
 }
 function closeOverlay() {
+  if (peek) { closePeek(false); }
   if (!overlayOpen) return;
   overlayOpen = false;
   win.contentView.removeChildView(overlay);
@@ -632,6 +779,7 @@ function pageMenu(t, p) {
   const items = [];
   if (p.linkURL && isWeb(p.linkURL)) {
     items.push(
+      { label: 'Open Link in Peek', click: () => openPeek(p.linkURL, 'card', t.id) },
       { label: 'Open Link in New Tab', click: () => openTab(p.linkURL, { background: true, after: t.id, spaceId: t.spaceId }) },
       { label: 'Open Link in Split View', click: () => { const n = openTab(p.linkURL, { background: true, after: t.id }); splitWith(n.id); } },
       { label: 'Copy Link', click: () => clipboard.writeText(p.linkURL) },
@@ -758,7 +906,7 @@ function setupUpdates() {
 /* ---------------- commands from the UI ---------------- */
 const commands = {
   newTab: () => { closeOverlay(); openTab(); },
-  closeTab: (id) => closeTab(id || space().activeTab),
+  closeTab: (id) => (peek && !id ? closePeek() : closeTab(id || space().activeTab)),
   activate: (id) => { closeOverlay(); activate(id); },
   navigate: (text, mode, inNewTab) => {
     const url = toUrl(text, mode);
@@ -776,7 +924,13 @@ const commands = {
   reload: () => { const wc = activeWc(); if (wc) wc.reload(); },
   stop: () => { const wc = activeWc(); if (wc) wc.stop(); },
   toggleSidebar: () => { data.ui.sidebarHidden = !data.ui.sidebarHidden; save(); layout(); push(); },
-  toggleSplit: () => { closeOverlay(); toggleSplit(); },
+  toggleSplit: () => { if (peek) { keepPeek('split'); return; } closeOverlay(); toggleSplit(); },
+  peekKeep: (how) => { keepPeek(['tab', 'split', 'ask'].includes(how) ? how : 'tab'); },
+  peekExpand: () => expandPeek(),
+  peekClose: () => closePeek(),
+  peekBack: () => { if (peek && peek.view.webContents.navigationHistory.canGoBack()) peek.view.webContents.navigationHistory.goBack(); },
+  peekCopy: () => { if (peek) clipboard.writeText(peek.view.webContents.getURL() || peek.url); },
+  peekFocus: () => { if (peek) peek.view.webContents.focus(); },
   overview: () => (overlayOpen ? closeOverlay() : openOverview()),
   bar: (mode) => openBar(mode),
   closeOverlay: () => closeOverlay(),

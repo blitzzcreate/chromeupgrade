@@ -212,12 +212,69 @@
     box.style.overflowY = 'auto';
   }
 
+
+  /* ---------- peek ---------- */
+  const mac = navigator.platform.startsWith('Mac');
+  let pk = null;
+  function pkBtn(label, ic, cmd, arg, cls = '', short) {
+    return el('button', { type: 'button', class: `pk-btn ${cls}`, title: label, 'aria-label': label, onclick: () => A.cmd(cmd, arg) }, [iconSvg(ic, 14), short === null ? null : el('span', { class: `lbl${short ? '' : ' long'}`, text: short || label })]);
+  }
+  function renderPeek(info) {
+    pk = info;
+    if (!info) return;
+    document.body.classList.toggle('peek-card', info.mode === 'card');
+    document.body.classList.toggle('peek-mini', info.mode !== 'card');
+    const c = info.card;
+    Object.assign($('#pk-card').style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.width}px`, height: `${c.height}px` });
+    const fav = el('span', { class: 'fav' });
+    if (info.favicon) { const img = el('img', { src: info.favicon, alt: '' }); img.onerror = () => img.replaceWith(iconSvg('globe', 16)); fav.append(img); } else fav.append(iconSvg('globe', 16));
+    const kids = [];
+    if (info.canBack) kids.push(el('button', { type: 'button', class: 'pk-btn icon', title: 'Back', 'aria-label': 'Back', onclick: () => A.cmd('peekBack') }, iconSvg('back', 15)));
+    kids.push(info.loading ? el('span', { class: 'spin', role: 'img', 'aria-label': 'Loading' }) : fav);
+    kids.push(el('span', { class: 'who' }, [el('b', { text: info.title || info.host }), el('span', { text: info.host })]));
+    if (info.mode === 'card') {
+      kids.push(
+        pkBtn('Ask Claude about this page', 'sparkle', 'peekKeep', 'ask', '', 'Ask'),
+        pkBtn('Copy link', 'copy', 'peekCopy', null, '', 'Copy link'),
+        pkBtn('Open in split view', 'split', 'peekKeep', 'split', '', 'Open in split'),
+        pkBtn('Open as tab', 'tab', 'peekKeep', 'tab', 'primary', 'Open as tab'),
+      );
+    } else {
+      kids.push(
+        pkBtn('Expand (Space)', 'expand', 'peekExpand', null, '', 'Expand'),
+        pkBtn('Open as tab', 'tab', 'peekKeep', 'tab', 'primary', 'Open'),
+      );
+    }
+    kids.push(el('button', { type: 'button', class: 'pk-btn icon', title: 'Close (Esc)', 'aria-label': 'Close Peek', onclick: () => A.cmd('peekClose') }, iconSvg('close', 14)));
+    $('#pk-head').replaceChildren(...kids);
+    const keys = $('#pk-keys');
+    keys.hidden = info.mode !== 'card';
+    if (info.mode === 'card') {
+      const m = mac ? '⌘' : 'Ctrl+';
+      keys.replaceChildren(...[['Esc', 'close'], [`${m}↵`, 'open as tab'], [`${m}\\`, 'open in split']].map(([k, t]) => el('span', {}, [el('kbd', { text: k }), document.createTextNode(t)])));
+      Object.assign(keys.style, { left: `${c.x + c.width / 2}px`, top: `${c.y + c.height + 4}px` });
+      keys.hidden = c.y + c.height + 22 > window.innerHeight;
+    }
+  }
+  A.on('peek', (info) => { if (!$('#peek').hidden) renderPeek(info); });
+  document.addEventListener('keydown', (e) => {
+    if ($('#peek').hidden || !pk) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key === 'Enter') { e.preventDefault(); A.cmd('peekKeep', 'tab'); }
+    else if (pk.mode !== 'card' && e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); A.cmd('peekExpand'); }
+  });
+
   /* ---------- open / close ---------- */
   A.on('overlay:open', (p) => {
     const isOv = p.mode === 'overview';
+    const isPk = p.mode === 'peek';
     document.body.classList.toggle('ov', isOv);
-    $('#bar').hidden = isOv;
+    document.body.classList.remove('peek-card', 'peek-mini');
+    $('#bar').hidden = isOv || isPk;
     $('#overview').hidden = !isOv;
+    $('#peek').hidden = !isPk;
+    pk = null;
+    if (isPk) { applyAccent(cur()); renderPeek(p.peek); A.cmd('peekFocus'); return; }
     applyAccent(cur());
     if (isOv) {
       thumbs = p.thumbs || {};
