@@ -8,6 +8,8 @@ const { pathToFileURL } = require('url');
 
 const SEARCH_URL = 'https://www.google.com/search?q=%s';
 const ASK_URL = 'https://claude.ai/new?q=%s';
+const ASK_MAX = 7000; // keep the claude.ai link a sensible length
+const isClaude = (url) => /^https:\/\/claude\.ai\//i.test(url || '');
 const NEWTAB_URL = 'aurora://newtab/newtab.html';
 const SHELL_URL = 'aurora://ui/shell.html';
 const OVERLAY_URL = 'aurora://ui/overlay.html';
@@ -59,6 +61,7 @@ function loadData() {
   data.closed ||= [];
   data.kv ||= { sync: {}, local: {} };
   data.ui ||= {};
+  data.perms ||= {};
 }
 function save() {
   clearTimeout(saveTimer);
@@ -225,6 +228,46 @@ function toUrl(text, mode) {
     return `${/^(localhost|\d{1,3}(\.\d{1,3}){3})/i.test(text) ? 'http' : 'https'}://${text}`;
   }
   return SEARCH_URL.replace('%s', q);
+}
+
+/* ---------------- ask about this page ---------------- */
+// Runs in the page: its title, link, any selected text, and the readable text of the main content.
+const PAGE_GRAB = `(() => {
+  const sel = String(getSelection() || '').trim();
+  const root = document.querySelector('article, main, [role=main]') || document.body;
+  const text = root ? root.innerText || '' : '';
+  return { title: document.title, url: location.href, sel: sel.slice(0, 4000), text: text.replace(/[ \\t\\r]+/g, ' ').replace(/\\s*\\n\\s*/g, '\\n').replace(/\\n{2,}/g, '\\n\\n').trim().slice(0, 20000) };
+})()`;
+function pageAskTarget() {
+  const t = activeTab();
+  return t && t.view && isWeb(t.url) && !isClaude(t.url) ? t : null;
+}
+async function askAboutPage(question) {
+  const t = pageAskTarget();
+  if (!t) return false;
+  let page = { title: t.title, url: t.url, sel: '', text: '' };
+  try { page = { ...page, ...(await t.view.webContents.executeJavaScript(PAGE_GRAB, true)) }; } catch { /* the link alone still helps */ }
+  const ask = String(question || '').trim() || (page.sel ? 'Explain this part of the page.' : 'Summarize this page.');
+  const head = `${ask}\n\nPage: ${page.title || hostOf(page.url)}\n${page.url}`;
+  const Q3 = '"'.repeat(3);
+  const quote = (label, body) => (body ? `\n\n${label}:\n${Q3}\n${body}\n${Q3}` : '');
+  const cut = (str, n) => (str.length <= n ? str : `${str.slice(0, n).replace(/\s+\S*$/, '')} …`);
+  // Fit as much of the page as the link allows.
+  const build = (selN, textN) => head + quote('Selected text', selN > 0 ? cut(page.sel, selN) : '') + quote(page.sel ? 'More of the page (excerpt)' : 'Page text (excerpt)', textN > 200 ? cut(page.text, textN) : '');
+  const fits = (str) => encodeURIComponent(str).length <= ASK_MAX;
+  let selN = page.sel.length;
+  while (selN > 0 && !fits(build(selN, 0))) selN = Math.floor(selN * 0.8);
+  let lo = 0, hi = page.text.length;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(build(selN, mid))) lo = mid; else hi = mid - 1; }
+  const url = ASK_URL.replace('%s', encodeURIComponent(build(selN, lo)));
+  closeOverlay();
+  // Reuse Claude if it is already open beside this page.
+  const s = space();
+  const other = s.split && s.split.includes(t.id) ? tabs.get(s.split.find((x) => x !== t.id)) : null;
+  if (other && other.view && isClaude(other.url)) { other.view.webContents.loadURL(url); return true; }
+  const n = openTab(url, { background: true, after: t.id, spaceId: t.spaceId });
+  splitWith(n.id);
+  return true;
 }
 
 /* ---------------- tab views ---------------- */
@@ -526,9 +569,10 @@ async function openOverview() {
   for (const t of tabs.values()) if (t.thumb && t.url !== NEWTAB_URL) thumbs[t.id] = t.thumb;
   openOverlay({ mode: 'overview', thumbs });
 }
-function openBar(mode) {
+function openBar(mode, extra = {}) {
   const t = activeTab();
-  openOverlay({ mode: mode || 'search', text: mode === 'url' && t && isWeb(t.url) ? t.url : '' });
+  const pt = pageAskTarget();
+  openOverlay({ mode: mode || 'search', text: mode === 'url' && t && isWeb(t.url) ? t.url : '', page: pt ? { title: pt.title || hostOf(pt.url), host: hostOf(pt.url), favicon: faviconUrl(pt) } : null, ...extra });
 }
 
 const COMMANDS = [
@@ -539,6 +583,7 @@ const COMMANDS = [
   ['reopenClosed', 'Reopen closed tab', IS_MAC ? '⇧⌘T' : 'Ctrl+Shift+T'],
   ['addSpace', 'New space', IS_MAC ? '⇧⌘N' : 'Ctrl+Shift+N'],
   ['closeTab', 'Close tab', IS_MAC ? '⌘W' : 'Ctrl+W'],
+  ['askPage', 'Ask about this page', IS_MAC ? '⌘J' : 'Ctrl+J'],
 ];
 function suggest(query, mode) {
   const q = String(query || '').trim().toLowerCase();
@@ -600,6 +645,10 @@ function pageMenu(t, p) {
       { type: 'separator' },
     );
   }
+  if (pageAskTarget() === t && !p.isEditable) {
+    items.push({ label: p.selectionText ? 'Ask Claude About This Page and Selection' : 'Ask Claude About This Page', click: () => openBar('ask', { attach: true }) });
+    if (!p.selectionText) items.push({ type: 'separator' });
+  }
   if (p.isEditable) {
     items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' });
   } else if (p.selectionText) {
@@ -618,6 +667,8 @@ function pageMenu(t, p) {
     { type: 'separator' },
     { label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) },
   );
+  const perms = isWeb(t.url) && sitePermsMenu(t.url);
+  if (perms) items.splice(items.length - 1, 0, perms, { type: 'separator' });
   Menu.buildFromTemplate(items).popup({ window: win });
 }
 function tabMenu(id) {
@@ -758,6 +809,10 @@ const commands = {
   stopFind: () => { const wc = activeWc(); if (wc) wc.stopFindInPage('clearSelection'); focusActive(); },
   reopenClosed: (cid) => { closeOverlay(); reopenClosed(cid); },
   suggest: (q, mode) => suggest(q, mode),
+  askPage: (question) => {
+    if (question !== undefined) return askAboutPage(question);
+    return pageAskTarget() ? openBar('ask', { attach: true }) : openBar('ask');
+  },
   state: () => snapshot(),
   restartToUpdate: () => { if (updateReady) { saveSession(); flush(); autoUpdater.quitAndInstall(true, true); } },
   showDevTools: () => { const wc = activeWc(); if (wc) wc.toggleDevTools(); },
@@ -812,7 +867,35 @@ ipcMain.handle('nt', (e, name, ...args) => {
 });
 
 /* ---------------- permissions ---------------- */
-const decisions = new Map();
+const decisions = new Map(); // answers for this run only ("Remember" unticked)
+const asking = new Map(); // one prompt per site and permission, even if the page asks twice
+const permKey = (origin, permission, types) => `${origin}|${permission}|${(types || []).slice().sort().join()}`;
+const PERM_NAMES = { geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', midiSysex: 'MIDI devices' };
+function permLabel(key) {
+  const [, permission, types] = key.split('|');
+  if (permission !== 'media') return PERM_NAMES[permission] || permission;
+  const t = types.split(',');
+  return t.includes('audio') && t.includes('video') ? 'Camera and microphone' : t.includes('video') ? 'Camera' : 'Microphone';
+}
+function sitePermsMenu(url) {
+  let origin = '';
+  try { origin = new URL(url).origin; } catch { return null; }
+  const keys = Object.keys(data.perms).filter((k) => k.startsWith(`${origin}|`));
+  const forget = (k) => { delete data.perms[k]; decisions.delete(k); save(); };
+  const set = (k, allow) => { data.perms[k] = { ...data.perms[k], allow, at: Date.now() }; save(); };
+  const sub = keys.map((k) => ({
+    label: `${permLabel(k)}: ${data.perms[k].allow ? 'Allowed' : 'Blocked'}`,
+    submenu: [
+      { label: 'Allow', type: 'radio', checked: data.perms[k].allow, click: () => set(k, true) },
+      { label: 'Block', type: 'radio', checked: !data.perms[k].allow, click: () => set(k, false) },
+      { type: 'separator' },
+      { label: 'Ask next time', click: () => forget(k) },
+    ],
+  }));
+  if (!sub.length) sub.push({ label: 'Nothing saved for this site', enabled: false });
+  else sub.push({ type: 'separator' }, { label: 'Forget all for this site', click: () => keys.forEach(forget) });
+  return { label: `Site permissions for ${hostOf(url)}`, submenu: sub };
+}
 function setupSession() {
   const ses = session.defaultSession;
   ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (details, callback) => {
@@ -839,15 +922,23 @@ function setupSession() {
     if (!what) return callback(false);
     let origin = '';
     try { origin = new URL(url).origin; } catch { return callback(false); }
-    const key = `${origin}|${permission}|${(details.mediaTypes || []).join()}`;
+    const key = permKey(origin, permission, details.mediaTypes);
+    if (Object.hasOwn(data.perms, key)) return callback(data.perms[key].allow);
     if (decisions.has(key)) return callback(decisions.get(key));
-    const { response } = await dialog.showMessageBox(win, {
+    if (asking.has(key)) return asking.get(key).push(callback);
+    asking.set(key, [callback]);
+    const { response, checkboxChecked } = await dialog.showMessageBox(win, {
       type: 'question', buttons: ['Allow', 'Block'], defaultId: 1, cancelId: 1,
       message: `${hostOf(url)} wants to ${what}`,
-      detail: 'Aurora remembers your choice until you quit.',
+      detail: 'Change this later: right-click the page, then Site permissions.',
+      checkboxLabel: 'Remember for this site',
+      checkboxChecked: true,
     });
-    decisions.set(key, response === 0);
-    return callback(response === 0);
+    const allow = response === 0;
+    if (checkboxChecked) { data.perms[key] = { allow, at: Date.now() }; save(); } else decisions.set(key, allow);
+    for (const cb of asking.get(key)) cb(allow);
+    asking.delete(key);
+    return undefined;
   });
 }
 
@@ -948,6 +1039,7 @@ function buildMenu() {
         { label: 'New Tab', accelerator: `${C}+T`, click: commands.newTab },
         { label: 'Open Location…', accelerator: `${C}+L`, click: () => openBar('url') },
         { label: 'Command Bar', accelerator: `${C}+K`, click: () => openBar('search') },
+        { label: 'Ask About This Page', accelerator: `${C}+J`, click: () => commands.askPage() },
         { label: 'Reopen Closed Tab', accelerator: `${C}+Shift+T`, click: () => commands.reopenClosed() },
         { label: 'New Space', accelerator: `${C}+Shift+N`, click: commands.addSpace },
         { type: 'separator' },

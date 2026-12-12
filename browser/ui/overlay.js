@@ -10,6 +10,8 @@
   let thumbs = {};
   let ovSpace = null;
   let seq = 0;
+  let page = null; // the tab Ask can attach
+  let attached = false;
 
   const el = (tag, props = {}, kids = []) => {
     const n = document.createElement(tag);
@@ -46,14 +48,27 @@
       b.classList.toggle('on', b.dataset.mode === m);
       b.setAttribute('aria-selected', String(b.dataset.mode === m));
     });
-    q.placeholder = { search: 'Search or enter website', ask: 'Ask anything', history: 'Search your history' }[m];
+    q.placeholder = { search: 'Search or enter website', ask: attached ? 'Ask about this page, or press Enter to summarize' : 'Ask anything', history: 'Search your history' }[m];
+    renderAttach();
     q.setAttribute('aria-label', q.placeholder);
     $('#field-icon').replaceChildren(iconSvg({ search: 'search', ask: 'sparkle', history: 'history' }[m], 20));
     refresh();
   }
   document.querySelectorAll('.modes button').forEach((b) => b.addEventListener('mousedown', (e) => { e.preventDefault(); setMode(b.dataset.mode); q.focus(); }));
 
+  function renderAttach() {
+    const box = $('#attach');
+    if (mode !== 'ask' || !page) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    const fav = page.favicon ? el('img', { src: page.favicon, alt: '' }) : iconSvg('globe', 14);
+    if (fav.tagName === 'IMG') fav.onerror = () => fav.replaceWith(iconSvg('globe', 14));
+    const toggle = (on) => { attached = on; setMode('ask'); q.focus(); };
+    box.replaceChildren(attached
+      ? el('span', { class: 'att on' }, [fav, el('span', { class: 'att-t', text: page.title }), el('button', { type: 'button', class: 'att-x', 'aria-label': 'Don’t include this page', title: 'Remove', onmousedown: (e) => { e.preventDefault(); toggle(false); } }, iconSvg('close', 12))])
+      : el('button', { type: 'button', class: 'att', onmousedown: (e) => { e.preventDefault(); toggle(true); } }, [iconSvg('plus', 13), el('span', { class: 'att-t', text: `Include this page: ${page.host}` })]));
+  }
   function goItem(text) {
+    if (mode === 'ask' && attached) return { kind: 'askpage', title: text ? `Ask about this page: ${text}` : 'Summarize this page', sub: 'Opens Claude beside the page', icon: 'sparkle' };
     if (mode === 'ask') return { kind: 'go', title: `Ask Claude: ${text}`, sub: 'Opens claude.ai', icon: 'sparkle' };
     if (looksLikeUrl(text)) return { kind: 'go', title: text, sub: 'Go to website', icon: 'globe' };
     return { kind: 'go', title: text, sub: 'Search Google', icon: 'search' };
@@ -64,7 +79,7 @@
     const found = mode === 'ask' ? [] : await A.cmd('suggest', text, mode === 'history' ? 'history' : 'all');
     if (my !== seq) return;
     items = [];
-    if (text && mode !== 'history') items.push(goItem(text));
+    if ((text || (mode === 'ask' && attached)) && mode !== 'history') items.push(goItem(text));
     items.push(...(found || []));
     sel = 0;
     renderResults(text);
@@ -114,10 +129,12 @@
   function run(it, newTab) {
     const text = q.value.trim();
     if (!it) {
-      if (text) A.cmd('navigate', text, mode === 'ask' ? 'ask' : 'search', newTab);
+      if (mode === 'ask' && attached) A.cmd('askPage', text);
+      else if (text) A.cmd('navigate', text, mode === 'ask' ? 'ask' : 'search', newTab);
       return;
     }
-    if (it.kind === 'go') A.cmd('navigate', text, mode === 'ask' ? 'ask' : 'search', newTab);
+    if (it.kind === 'askpage') A.cmd('askPage', text);
+    else if (it.kind === 'go') A.cmd('navigate', text, mode === 'ask' ? 'ask' : 'search', newTab);
     else if (it.kind === 'tab') A.cmd('activate', it.id);
     else if (it.kind === 'closed') A.cmd('reopenClosed', it.id);
     else if (it.kind === 'history') A.cmd('openUrl', it.url, newTab);
@@ -211,7 +228,9 @@
       return;
     }
     q.value = p.text || '';
-    setMode(p.mode === 'history' ? 'history' : 'search');
+    page = p.page || null;
+    attached = !!(page && p.attach);
+    setMode(['history', 'ask'].includes(p.mode) ? p.mode : 'search');
     q.focus();
     q.select();
   });
