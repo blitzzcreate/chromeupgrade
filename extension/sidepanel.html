@@ -25,12 +25,33 @@
   <ol id="results" role="listbox" aria-label="Suggestions" hidden></ol>
 </form>
 
+<section id="askp" aria-labelledby="askp-label" hidden>
+  <div class="askp-top">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+    <span id="askp-label">Ask about this page</span>
+  </div>
+  <div class="askp-page"><span class="fav" id="askp-fav"></span><span id="askp-title"></span></div>
+  <form id="askp-form" autocomplete="off">
+    <input id="askp-q" type="text" spellcheck="true" placeholder="Ask Claude about this page" aria-label="Ask Claude about this page">
+    <button id="askp-go" type="submit" aria-label="Ask Claude" title="Ask Claude (Enter)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+    </button>
+  </form>
+  <div class="askp-chips">
+    <button type="button" data-q="Summarize this page.">Summarize</button>
+    <button type="button" data-q="List the key points of this page.">Key points</button>
+    <button type="button" data-q="Explain this page simply, as if I'm new to the topic.">Explain simply</button>
+  </div>
+  <p id="askp-note" role="status"></p>
+</section>
+
 <nav id="spaces" aria-label="Spaces"></nav>
 
 <button id="new-tab" type="button" class="row"><span class="plus" aria-hidden="true"></span><span>New tab</span></button>
 <ol id="tabs" aria-label="Tabs"></ol>
 
 <script src="sun.js"></script>
+<script src="ask.js"></script>
 <script src="sidepanel.js"></script>
 </body>
 </html>

@@ -33,6 +33,14 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   History that also finds open tabs; drag tabs to reorder or move them between Spaces. It shares
   Chrome's side panel with other extensions like Claude: switch between them from the panel's menu.
 
+- **Ask about this page** (in the sidebar): type a question about the page you're on, or tap
+  **Summarize**, **Key points** or **Explain simply**. Claude opens in a new tab right beside the
+  page with your question, any text you've highlighted, and an excerpt of the page's main text.
+  You can also press **Alt+J**, right-click a page or a selection and choose "Ask Claude about
+  this page", or type in the sidebar bar's **Ask** mode and pick "Ask about this page". The first
+  time you ask from the sidebar on a site, Chrome asks to let Aurora read that site (Alt+J and
+  right-click don't need this). If you say no, Claude gets just the title and link.
+
 - **Path of the sun**: an arc above the clock, with a light that sits where the sun is now,
   from sunrise at one end to sunset at the other. At night a moon takes the same path. It shows on
   every background; turn it off in the Background panel.
@@ -114,6 +122,8 @@ Currency gets daily European Central Bank rates from [Frankfurter](https://frank
 News fetches only the feeds you add, and Calendar agenda only your iCal link; Chrome asks your
 OK for each of those sites when you add it.
 Time's up only draws on the page you're on at the moment a round ends, and reads nothing.
+Ask about this page reads the page only when you ask, and sends it only to claude.ai, inside the
+link it opens.
 Peek works on its own with no extra access. Shift-click to Peek needs access to the pages you
 visit, because it adds a small script to each page that listens for Shift-clicks on links and
 draws the Peek's buttons; it reads nothing and sends nothing. You can turn it off on the same page

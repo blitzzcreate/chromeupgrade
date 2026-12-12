@@ -1,3 +1,5 @@
+importScripts('ask.js');
+
 // Clicking the Aurora toolbar button (or Alt+A) opens the Aurora sidebar.
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -105,6 +107,8 @@ async function buildMenus() {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'peek-link', title: 'Open link in Peek', contexts: ['link'], targetUrlPatterns: ['https://*/*', 'http://*/*'] });
   chrome.contextMenus.create({ id: 'peek-setup', title: 'Turn on Shift-click to Peek…', contexts: ['link'], visible: !(await hasPageAccess()) });
+  chrome.contextMenus.create({ id: 'ask-page', title: 'Ask Claude about this page', contexts: ['page'], documentUrlPatterns: ['https://*/*', 'http://*/*'] });
+  chrome.contextMenus.create({ id: 'ask-selection', title: 'Ask Claude about “%s”', contexts: ['selection'], documentUrlPatterns: ['https://*/*', 'http://*/*'] });
   chrome.contextMenus.create({ id: 'peek-keep', title: 'Peek: open as tab', contexts: ['page', 'frame', 'selection', 'image', 'video'], visible: false });
   chrome.contextMenus.create({ id: 'peek-expand', title: 'Peek: expand', contexts: ['page', 'frame', 'selection', 'image', 'video'], visible: false });
   chrome.contextMenus.create({ id: 'peek-close', title: 'Peek: close', contexts: ['page', 'frame', 'selection', 'image', 'video'], visible: false });
@@ -122,6 +126,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const p = tab && (await peekFor(tab.windowId));
     if (p) { chrome.tabs.update(tab.id, { url: info.linkUrl }); return; } // a link inside a Peek stays in it
     if (tab) openPeek(info.linkUrl, 'card', tab);
+  } else if (tab && (info.menuItemId === 'ask-page' || info.menuItemId === 'ask-selection')) {
+    askFromShortcut(tab);
   } else if (info.menuItemId === 'peek-setup') {
     chrome.tabs.create({ url: chrome.runtime.getURL('peek-setup.html') });
   } else if (tab && info.menuItemId === 'peek-keep') keepPeek(tab.windowId);
@@ -299,3 +305,17 @@ async function playPulse() {
     await chrome.runtime.sendMessage({ sound: 'pulse' });
   } catch { /* no sound is better than an error */ }
 }
+
+/* ---------- Ask Claude about this page: shortcut and right-click ---------- */
+// Both give Aurora one-time access to the page you're on, so no extra permission is needed.
+async function askFromShortcut(tab) {
+  if (!tab || !AuroraAsk.canAsk(tab.url)) return;
+  let page = null;
+  try { page = await AuroraAsk.grab(tab); } catch { /* the title and link still help */ }
+  await AuroraAsk.openClaude(tab, page, '');
+}
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== 'ask-page') return;
+  if (!tab) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  askFromShortcut(tab);
+});

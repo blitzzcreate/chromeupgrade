@@ -258,6 +258,8 @@
     const out = [];
     if (mode === 'ask') {
       if (text) out.push({ kind: 'ask', title: `Ask Claude: ${text}`, sub: 'Opens claude.ai', icon: 'sparkle' });
+      const cur = tabs.find((t) => t.active);
+      if (text && cur && AuroraAsk.canAsk(cur.url)) out.push({ kind: 'askpage', title: `Ask about this page: ${text}`, sub: cur.title || AuroraAsk.hostOf(cur.url), icon: 'sparkle' });
     } else if (mode === 'history') {
       const hist = await chrome.history.search({ text, maxResults: 12, startTime: 0 });
       hist.forEach((h) => out.push({ kind: 'url', title: h.title || h.url, sub: h.url, url: h.url }));
@@ -301,6 +303,7 @@
     }
     if (r.kind === 'go') await open(toUrl(text));
     else if (r.kind === 'ask') await open(ASK_URL.replace('%s', encodeURIComponent(text)));
+    else if (r.kind === 'askpage') await askPage(text);
     else if (r.kind === 'search') await chrome.search.query({ text, disposition: newTab ? 'NEW_TAB' : 'CURRENT_TAB' });
     else if (r.kind === 'tab') { await chrome.tabs.update(r.id, { active: true }); await chrome.windows.update(r.windowId, { focused: true }); }
     else if (r.kind === 'url') await open(r.url);
@@ -320,10 +323,53 @@
   q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) { results = []; renderResults(); } }, 120));
   $('#bar').addEventListener('submit', (e) => e.preventDefault());
 
+
+  /* ---------- ask about this page ---------- */
+  // Sends your question, any text you've selected and an excerpt of the page to Claude, in a new
+  // tab beside the page. The first time on a site Chrome asks to let Aurora read it.
+  const askp = { busy: false, url: '' };
+  function updateAskCard() {
+    const t = tabs.find((x) => x.active);
+    const ok = !!t && AuroraAsk.canAsk(t.url);
+    $('#askp').hidden = !ok;
+    if (!ok) return;
+    if (askp.url !== t.url) { askp.url = t.url; $('#askp-note').textContent = ''; }
+    $('#askp-title').textContent = t.title || AuroraAsk.hostOf(t.url);
+    const f = favNode(t.url);
+    f.id = 'askp-fav';
+    $('#askp-fav').replaceWith(f);
+  }
+  async function askPage(question) {
+    const cached = tabs.find((x) => x.active);
+    if (!cached || !AuroraAsk.canAsk(cached.url) || askp.busy) return;
+    askp.busy = true;
+    $('#askp-go').disabled = true;
+    let page = null, note = '';
+    try {
+      const t = await chrome.tabs.get(cached.id);
+      const origins = [AuroraAsk.originOf(t.url)];
+      let allowed = await chrome.permissions.contains({ origins });
+      if (!allowed) allowed = await chrome.permissions.request({ origins }).catch(() => false);
+      if (allowed) page = await AuroraAsk.grab(t).catch(() => null);
+      if (!page) note = `Sent the title and link only. Allow Aurora to read ${AuroraAsk.hostOf(t.url)} to include the page.`;
+      await AuroraAsk.openClaude(t, page, question);
+      $('#askp-q').value = '';
+    } catch {
+      note = "Couldn't open Claude. Try again.";
+    } finally {
+      askp.busy = false;
+      $('#askp-go').disabled = false;
+      $('#askp-note').textContent = note;
+    }
+  }
+  $('#askp-form').addEventListener('submit', (e) => { e.preventDefault(); askPage($('#askp-q').value); });
+  document.querySelectorAll('.askp-chips button').forEach((b) => b.addEventListener('click', () => askPage(b.dataset.q)));
+
   /* ---------- render + start ---------- */
   function render() {
     renderSpaces();
     renderTabs();
+    updateAskCard();
   }
   async function init() {
     winId = (await chrome.windows.getCurrent()).id;
