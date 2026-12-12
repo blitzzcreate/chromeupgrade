@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora: allow the microphone</title>
+<style>
+  html { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(circle at 78% 0%, rgba(255, 180, 94, .35) 0, transparent 46%), linear-gradient(180deg, #1c2340, #15131c); }
+  main { width: min(440px, calc(100% - 48px)); padding: 28px; border-radius: 24px; background: rgba(14, 18, 30, .7); border: 1px solid #4d9dff; box-shadow: 0 0 40px rgba(77, 157, 255, .26); }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  p { margin: 0 0 16px; color: rgba(255, 255, 255, .78); }
+  button { height: 38px; border: 0; border-radius: 19px; padding: 0 18px; background: #4d9dff; color: #06101f; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  code { font-size: 13px; color: #9cc6ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Allow the microphone</h1>
+  <p id="text">Voice search in Aurora needs the microphone. Chrome will ask you once; choose Allow.</p>
+  <button id="ask" type="button">Ask Chrome</button>
+</main>
+<script src="mic.js"></script>
+</body>
+</html>

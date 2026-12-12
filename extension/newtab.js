@@ -892,6 +892,78 @@
     }
   }
 
+  /* ---------- voice search ---------- */
+  // Speech goes to Chrome's own speech service; the words land in the search bar and wait for Enter.
+  const voice = { rec: null, on: false, before: '', heard: '', noteTimer: 0 };
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceWorks = () => !!SpeechRec && location.protocol === 'chrome-extension:';
+  function syncSearchButtons() {
+    const has = !!$('#q').value.trim();
+    $('#search').classList.toggle('has-text', has);
+    $('#go').hidden = !has || voice.on;
+  }
+  function voiceNote(text, button) {
+    const n = $('#voice-note');
+    clearTimeout(voice.noteTimer);
+    if (!text) { n.hidden = true; n.replaceChildren(); return; }
+    n.replaceChildren(el('span', { text }), button ? el('button', { type: 'button', text: button[0], onclick: button[1] }) : null);
+    n.hidden = false;
+    if (!button) voice.noteTimer = setTimeout(() => voiceNote(''), 4000);
+  }
+  function setListening(on) {
+    voice.on = on;
+    const q = $('#q'), mic = $('#mic');
+    $('#search').classList.toggle('listening', on);
+    mic.setAttribute('aria-pressed', String(on));
+    mic.setAttribute('aria-label', on ? 'Stop listening' : 'Speak your search');
+    mic.title = on ? 'Stop' : 'Speak';
+    q.placeholder = on ? 'Listening…' : state.search === 'ask' ? 'Ask anything' : 'Search apps and the web';
+    if (on) { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); }
+    syncSearchButtons();
+  }
+  function stopVoice() { if (voice.rec) voice.rec.stop(); }
+  function startVoice() {
+    if (voice.on) { stopVoice(); return; }
+    voiceNote('');
+    const q = $('#q');
+    const rec = new SpeechRec();
+    rec.lang = navigator.language || 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    voice.before = q.value.trim();
+    voice.heard = '';
+    rec.onresult = (e) => {
+      let text = '';
+      for (const r of e.results) text += r[0].transcript;
+      voice.heard = text.trim();
+      q.value = [voice.before, voice.heard].filter(Boolean).join(' ');
+      syncSearchButtons();
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        voiceNote('Aurora needs your OK to use the microphone.', ['Allow', () => { voiceNote(''); allowMic(); }]);
+      } else if (e.error === 'no-speech') voiceNote('Didn’t catch that. Try again.');
+      else if (e.error === 'audio-capture') voiceNote('No microphone found.');
+      else if (e.error === 'network') voiceNote('Voice search needs an internet connection.');
+      else if (e.error !== 'aborted') voiceNote('Voice search stopped. Try again.');
+    };
+    rec.onend = () => {
+      voice.rec = null;
+      setListening(false);
+      q.focus();
+      q.setSelectionRange(q.value.length, q.value.length);
+      updateSuggest();
+    };
+    voice.rec = rec;
+    try { rec.start(); setListening(true); } catch { voice.rec = null; voiceNote('Voice search stopped. Try again.'); }
+  }
+  // A new tab page can't always show Chrome's permission prompt, so ask from a normal tab once.
+  function allowMic() {
+    const url = api.runtime && api.runtime.getURL ? api.runtime.getURL('mic.html') : 'mic.html';
+    if (api.tabs && api.tabs.create) api.tabs.create({ url }); else window.open(url, '_blank');
+  }
+
   /* ---------- recently closed and now playing ---------- */
   async function recentlyClosed() {
     if (!api.sessions) return [];
@@ -1315,11 +1387,17 @@
     $('#search').addEventListener('submit', submitSearch);
     $$('.modes button').forEach((b) => b.addEventListener('click', () => setSearchMode(b.dataset.mode)));
     const q = $('#q');
-    q.addEventListener('input', updateSuggest);
+    q.addEventListener('input', () => { updateSuggest(); syncSearchButtons(); });
+    if (voiceWorks()) {
+      $('#mic').hidden = false;
+      $('#mic').addEventListener('click', startVoice);
+      // Shortcut: Ctrl+Shift+. (Cmd+Shift+. on a Mac) starts and stops listening.
+      document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === '.') { e.preventDefault(); startVoice(); } });
+    }
     q.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { e.preventDefault(); moveSel(1); }
       if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); }
-      if (e.key === 'Escape') { q.value = ''; updateSuggest(); }
+      if (e.key === 'Escape') { if (voice.on) { stopVoice(); return; } q.value = ''; updateSuggest(); syncSearchButtons(); }
     });
     q.addEventListener('blur', () => setTimeout(() => { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
     q.addEventListener('focus', updateSuggest);
@@ -1327,6 +1405,7 @@
     $('#scene-btn').addEventListener('click', (e) => openScenePicker(e.currentTarget));
     $('#dock').addEventListener('keydown', dockKeys);
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && voice.on) { e.preventDefault(); stopVoice(); return; }
       if (e.key === 'Escape' && pop.node) { const a = pop.anchor; closePop(); a.focus(); return; }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
       if (typing || pop.node || e.ctrlKey || e.metaKey || e.altKey) return;

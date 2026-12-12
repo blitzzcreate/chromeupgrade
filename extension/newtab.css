@@ -122,6 +122,29 @@ main > * { pointer-events: auto; }
 .modes button.on { background: var(--accent); color: #06101f; }
 #q { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; color: #fff; }
 #q::placeholder { color: #8f9ab5; }
+/* Voice search */
+#search { padding-right: 10px; }
+#search kbd { margin-right: 6px; }
+#search.has-text kbd, #search.listening kbd { display: none; }
+#mic, #go { width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; }
+#mic[hidden], #go[hidden] { display: none; }
+#mic { position: relative; background: rgba(255, 255, 255, .08); color: var(--muted); }
+#mic:hover { background: rgba(255, 255, 255, .15); color: #fff; }
+#mic .mic-stop { display: none; }
+#search.listening #mic { background: var(--accent); color: #06101f; }
+#search.listening #mic .mic-on { display: none; }
+#search.listening #mic .mic-stop { display: block; }
+#search.listening #mic::before, #search.listening #mic::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); animation: mic-ring 1.6s ease-out infinite; pointer-events: none; }
+#search.listening #mic::after { animation-delay: .8s; }
+@keyframes mic-ring { from { transform: scale(1); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
+#search.listening #q::placeholder { color: var(--accent); }
+#go { background: var(--accent); color: #06101f; }
+#go:hover { filter: brightness(1.1); }
+#voice-note { position: absolute; left: 50%; transform: translateX(-50%); top: 72px; display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 8px 8px 8px 16px; border-radius: 20px; background: rgba(14, 18, 30, .82); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, .12); font-size: 13px; color: #fff; }
+#voice-note[hidden] { display: none; }
+#voice-note:not(:has(button)) { padding-right: 16px; }
+#voice-note button { height: 28px; border: 0; border-radius: 14px; padding: 0 12px; background: var(--accent); color: #06101f; font-size: 12px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { #search.listening #mic::before, #search.listening #mic::after { animation: none; opacity: .5; transform: scale(1.25); } }
 kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid rgba(255, 255, 255, .16); border-radius: 9px; padding: 4px 9px; }
 
 #suggest {

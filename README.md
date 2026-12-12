@@ -51,6 +51,12 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Search / Ask**: one box for your apps and the web. Start typing anywhere on the page; your
   apps show up first (Enter opens the highlighted one, arrow keys choose), otherwise it searches
   with your default engine or goes straight to a web address. Ask opens Claude with your question.
+- **Voice search**: press the mic at the right of the search bar (or Ctrl+Shift+. / Cmd+Shift+.)
+  and speak; your words appear in the bar as you talk. When you stop, press Enter or the arrow to
+  go, or edit first. Press the mic or Escape to stop early. Chrome turns your speech into text
+  with its own speech service, so your voice goes to Google, as with voice search on google.com.
+  The first time, Chrome asks for the microphone; if the new tab can't show that prompt, Aurora
+  opens a tab that asks once. Extension only.
 - **Chips**: what's playing in another tab, and your most recently closed tabs.
 - **Apps dock**: your own apps. Click **+** and paste a link: the name and icon are found for you
   (the site's home-screen icon, or its favicon). Drag to reorder, drag onto an App folder widget
