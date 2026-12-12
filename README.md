@@ -82,6 +82,13 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   (ESPN), News headlines (RSS or Atom feeds you choose), Currency (rates and a converter) and
   Calendar agenda (your next event). Recently visited, Read later, Now playing, Stocks, News
   and Calendar agenda are in the Chrome extension only.
+- **Widget stacks**: drag a widget onto another of the same size (it glows) to stack them in one
+  spot, like iOS. Scroll on the stack, or use the dots on its right edge (arrow keys work too), to
+  flip through. The stack's ··· menu has the options of the widget it's showing, plus **Take it out
+  of the stack** and **Remove stack**.
+- **Glass depth**: widgets lean slightly toward your mouse, the one under it lifts, and a soft
+  highlight slides over the glass. Turn it off in the Background panel; it's off if your computer
+  is set to reduce motion.
 - **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
   pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
   calendar, so keep it to yourself; Aurora stores it in this browser only.

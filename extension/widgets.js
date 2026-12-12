@@ -188,7 +188,7 @@
     },
     menu: (w, ctx) => (w.data.zones.length < 12 ? [{
       label: 'Add a city', icon: ICON.plus,
-      action: () => { if (w.size === 's') { A.toast('Make it bigger to add more cities.'); return; } adding.add(w.id); ctx.refresh(); const i = document.querySelector(`.widget[data-id="${w.id}"] input`); if (i) i.focus(); },
+      action: () => { if (w.size === 's') { A.toast('Make it bigger to add more cities.'); return; } adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); },
     }] : []),
     tick(w, node) {
       const now = new Date();
@@ -396,7 +396,7 @@
 
   T.events.menu = (w, ctx) => [{
     label: 'Add a date', icon: ICON.plus,
-    action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`.widget[data-id="${w.id}"] input`); if (i) i.focus(); },
+    action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); },
   }];
 
   /* ---------- App folder ---------- */

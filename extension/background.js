@@ -223,7 +223,8 @@ async function editFocusWidget(id, fn) {
   const { aurora } = await chrome.storage.local.get('aurora');
   if (!aurora) return null;
   for (const mode of ['home', 'work']) {
-    const w = aurora[mode] && (aurora[mode].widgets || []).find((x) => x.id === id && x.type === 'focus');
+    const all = ((aurora[mode] && aurora[mode].widgets) || []).flatMap((x) => (x.type === 'stack' ? (x.data.items || []) : [x]));
+    const w = all.find((x) => x.id === id && x.type === 'focus');
     if (w) { if (fn(w.data) !== false) await chrome.storage.local.set({ aurora }); return w.data; }
   }
   return null;

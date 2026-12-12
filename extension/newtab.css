@@ -232,7 +232,9 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid rgb
 .widget {
   position: absolute; pointer-events: auto; border-radius: 24px; padding: 14px 16px 14px;
   display: flex; flex-direction: column; overflow: hidden; touch-action: none; cursor: grab;
-  transition: left .2s, top .2s, box-shadow .2s;
+  transition: left .2s, top .2s, box-shadow .2s, transform .18s ease-out;
+  /* Glass depth: leans toward the mouse (set from newtab.js). */
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--lift, 0px));
   /* The same accent line and glow as the search bar and the dock. */
   border-color: var(--accent);
   box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 1px 0 rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .45);
@@ -833,3 +835,31 @@ a.sc-row:hover, a.sc-one:hover { background: rgba(255, 255, 255, .05); }
   #timesup, .tu-glow, .tu-ring, .tu-sweep, .tu-check, .tu-up { animation: none; }
   .tu-rip { display: none; }
 }
+
+/* ---------- glass depth ---------- */
+.widget::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--hx, 30%) var(--hy, 0%), rgba(255, 255, 255, var(--shine, 0)), transparent 55%);
+}
+body.no-depth .widget { transform: none; }
+body.no-depth .widget::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .widget { transform: none; } .widget::after { display: none; } }
+
+/* ---------- widget stacks ---------- */
+.widget.w-stack {
+  padding: 0; overflow: visible;
+  box-shadow: 0 8px 0 -4px rgba(120, 140, 195, .42), 0 15px 0 -8px rgba(120, 140, 195, .22), 0 0 40px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 1px 0 rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .45);
+}
+.widget.w-stack.stack-2 { box-shadow: 0 8px 0 -4px rgba(120, 140, 195, .42), 0 0 40px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 1px 0 rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .45); }
+.w-stack > .w-body { position: absolute; inset: 0; }
+.st-view { position: absolute; inset: 0; overflow: hidden; border-radius: 24px; }
+.w-slide {
+  position: absolute; inset: 0; padding: 14px 26px 14px 16px; display: flex; flex-direction: column; border-radius: inherit;
+  transform: translateY(calc(var(--off, 0) * 100%)); transition: transform .4s cubic-bezier(.2, .8, .2, 1), opacity .4s;
+}
+.w-slide[aria-hidden="true"] { opacity: .15; }
+.st-dots { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; z-index: 2; }
+.st-dot { width: 14px; height: 14px; padding: 4px; border: 0; background: rgba(255, 255, 255, .32); background-clip: content-box; border-radius: 7px; transition: height .25s, background-color .25s; }
+.st-dot.on { height: 24px; background-color: var(--accent); }
+.widget.stack-target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 0 40px color-mix(in srgb, var(--accent) 45%, transparent), 0 20px 50px rgba(0, 0, 0, .45); }
+@media (prefers-reduced-motion: reduce) { .w-slide { transition: none; } }

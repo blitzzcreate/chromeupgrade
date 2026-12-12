@@ -24,7 +24,7 @@
   const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
   const state = {
-    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, sunArc: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
+    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, sunArc: true, glassDepth: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
     data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
   };
 
@@ -622,7 +622,9 @@
   }
   function setPhotoOpt(patch, save = true) {
     Object.assign(state, patch);
-    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind, sunArc: state.sunArc });
+    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind, sunArc: state.sunArc, glassDepth: state.glassDepth });
+    document.body.classList.toggle('no-depth', !state.glassDepth);
+    depthKick();
     renderSky();
   }
   function fillScenePicker(node) {
@@ -696,6 +698,13 @@
         el('button', {
           type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.sunArc), 'aria-label': 'Path of the sun',
           onclick: () => { setPhotoOpt({ sunArc: !state.sunArc }); fillScenePicker(node); },
+        }),
+      ]),
+      el('div', { class: 'menu-row' }, [
+        el('span', { class: 'menu-text' }, [el('span', { class: 'menu-label', text: 'Glass depth' }), el('small', { text: 'Widgets lean toward your mouse and catch the light' })]),
+        el('button', {
+          type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.glassDepth), 'aria-label': 'Glass depth',
+          onclick: () => { setPhotoOpt({ glassDepth: !state.glassDepth }); fillScenePicker(node); },
         }),
       ]),
       el('div', { class: 'pop-hint', text: hint }),
@@ -837,11 +846,13 @@
     updateSuggest();
     q.focus();
   }
+  // Widgets on a mode's board, with the ones inside stacks.
+  const allWidgets = (m) => m.widgets.flatMap((w) => (w.type === 'stack' ? (w.data.items || []) : [w]));
   function allApps() {
     const m = cur();
     const seen = new Set();
     const out = [];
-    for (const app of [...m.apps, ...m.widgets.filter((w) => w.type === 'folder').flatMap((w) => w.data.apps || [])]) {
+    for (const app of [...m.apps, ...allWidgets(m).filter((w) => w.type === 'folder').flatMap((w) => w.data.apps || [])]) {
       if (seen.has(app.url)) continue;
       seen.add(app.url);
       out.push(app);
@@ -1006,7 +1017,7 @@
     openMenu(anchor, [
       { label: 'Open in new tab', icon: ICON.open, action: () => (api.tabs && api.tabs.create ? api.tabs.create({ url: app.url }) : window.open(app.url, '_blank', 'noopener')) },
       { label: 'Edit', icon: ICON.pencil, action: () => openAddApp(anchor, { app, title: 'Edit app', saveLabel: 'Save', onSave: (v) => { Object.assign(app, v); save(); renderDock(); } }) },
-      ...m.widgets.filter((w) => w.type === 'folder').map((w) => ({
+      ...allWidgets(m).filter((w) => w.type === 'folder').map((w) => ({
         label: `Move to ${w.data.title || 'Apps'}`, icon: ICON.folder,
         action: () => { m.apps = m.apps.filter((a) => a !== app); w.data.apps.push(app); save(); renderDock(); fillWidget(w); },
       })),
@@ -1166,7 +1177,7 @@
     return node;
   }
   function fillWidget(w, node) {
-    node = node || $(`.widget[data-id="${w.id}"]`);
+    node = node || $(`[data-id="${w.id}"]`);
     if (!node) return;
     const body = $('.w-body', node);
     body.replaceChildren();
@@ -1179,9 +1190,10 @@
   }
   function refreshType(type) {
     if (!state.data) return;
-    for (const w of cur().widgets) if (w.type === type) fillWidget(w);
+    for (const w of allWidgets(cur())) if (w.type === type) fillWidget(w);
   }
   function widgetMenu(anchor, w) {
+    if (w.type === 'stack') return stackMenu(anchor, w);
     const type = A.types[w.type];
     const ctx = ctxFor(w);
     const items = [];
@@ -1194,7 +1206,7 @@
     openMenu(anchor, items);
   }
   function renameWidget(w) {
-    const node = $(`.widget[data-id="${w.id}"] .w-title`);
+    const node = $(`[data-id="${w.id}"] .w-title`);
     if (!node) return;
     const def = A.types[w.type].name;
     const input = el('input', { class: 'w-title-edit', type: 'text', value: w.data.title || node.textContent || def, 'aria-label': 'Widget name', maxlength: 30 });
@@ -1224,6 +1236,7 @@
     if (!next) next = g.find(cw, ch, w.id, w.pos && w.pos.r);
     if (!next) { toast('No room for that size here. Move or remove a widget first.'); return; }
     w.size = size;
+    if (w.type === 'stack') for (const c of w.data.items) c.size = size;
     w.pos = toPos(next, cw, g);
     save();
     renderBoard();
@@ -1260,7 +1273,7 @@
     const g = state.grid;
     const [cw, ch] = SIZES[w.size];
     const sx = e.clientX, sy = e.clientY, ox = node.offsetLeft, oy = node.offsetTop;
-    let dragging = false, ghost = null, target = null;
+    let dragging = false, ghost = null, target = null, stackOn = null;
     const clamp = (v, max) => Math.min(Math.max(v, 0), max);
     const move = (ev) => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -1279,6 +1292,12 @@
       const r = clamp(Math.round((oy + dy - g.y0) / PITCH), g.rows - ch);
       const ok = g.free(c, r, cw, ch, w.id);
       target = ok ? { c, r } : null;
+      // Over another widget of the same size: drop to make a stack.
+      const over = document.elementsFromPoint(ev.clientX, ev.clientY).map((x) => x.closest && x.closest('.widget')).find((x) => x && x !== node);
+      const ow = over && cur().widgets.find((x) => x.id === over.dataset.id);
+      const next = ow && ow.size === w.size && w.type !== 'stack' && canStack(w, ow.size) ? over : null;
+      if (next !== stackOn) { if (stackOn) stackOn.classList.remove('stack-target'); stackOn = next; if (stackOn) stackOn.classList.add('stack-target'); }
+      ghost.hidden = !!stackOn;
       ghost.style.left = `${g.x0 + c * PITCH}px`;
       ghost.style.top = `${g.y0 + r * PITCH}px`;
       ghost.classList.toggle('bad', !ok);
@@ -1288,6 +1307,7 @@
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       if (!dragging) return;
+      if (stackOn) { stackOn.classList.remove('stack-target'); stackInto(cur().widgets.find((x) => x.id === stackOn.dataset.id), w); return; }
       if (target) { w.pos = toPos(target, cw, g); save(); }
       renderBoard();
     };
@@ -1307,6 +1327,152 @@
     ], { cls: 'gallery-pop', label: 'Add a widget' });
     $('button', node).focus();
   }
+
+
+  /* ---------- widget stacks ---------- */
+  // Drag a widget onto another of the same size to stack them. Scroll on the stack, or use its
+  // dots, to flip through. The stack's ··· menu has the shown widget's options and "Take out".
+  const canStack = (w, size) => w.type !== 'stack' && A.types[w.type] && A.types[w.type].sizes.includes(size);
+  const stripPos = (w) => { const c = { ...w }; delete c.pos; return c; };
+  function stackInto(target, w) {
+    const list = cur().widgets;
+    if (!target || target === w) return renderBoard();
+    const before = JSON.stringify(state.data);
+    list.splice(list.indexOf(w), 1);
+    let stack = target;
+    if (target.type === 'stack') {
+      target.data.items.push({ ...stripPos(w), size: target.size });
+      target.data.cur = target.data.items.length - 1;
+    } else {
+      stack = { id: uid(), type: 'stack', size: target.size, pos: target.pos, data: { items: [stripPos(target), { ...stripPos(w), size: target.size }], cur: 1 } };
+      list.splice(list.indexOf(target), 1, stack);
+    }
+    save();
+    renderBoard();
+    toast('Stacked. Scroll on it to flip through.', { label: 'Undo', run: () => { state.data = JSON.parse(before); save(); renderBoard(); } });
+  }
+  function takeOut(stack, child) {
+    const items = stack.data.items;
+    const [cw, ch] = SIZES[stack.size];
+    const list = cur().widgets;
+    if (items.length <= 2) {
+      // Two left: the stack goes away, the other widget takes its place.
+      const other = items.find((x) => x !== child);
+      list.splice(list.indexOf(stack), 1, { ...other, pos: stack.pos });
+      renderBoard();
+      const spot = state.grid.find(cw, ch, null);
+      if (spot) list.push({ ...child, pos: toPos(spot, cw, state.grid) });
+      else { toast('No room to take it out here, so it stays in a stack.'); list.splice(list.findIndex((x) => x.id === other.id), 1, stack); }
+    } else {
+      const spot = (state.grid || makeGrid()).find(cw, ch, null);
+      if (!spot) { toast('No room to take it out here. Move or remove a widget first.'); return; }
+      items.splice(items.indexOf(child), 1);
+      stack.data.cur = Math.min(stack.data.cur, items.length - 1);
+      list.push({ ...child, pos: toPos(spot, cw, state.grid) });
+    }
+    save();
+    renderBoard();
+  }
+  function stackMenu(anchor, w) {
+    const child = w.data.items[w.data.cur] || w.data.items[0];
+    const type = A.types[child.type];
+    const items = [];
+    const sizes = ['s', 't', 'w', 'l'].filter((sz) => w.data.items.every((c) => A.types[c.type] && A.types[c.type].sizes.includes(sz)));
+    if (sizes.length > 1) items.push({ label: 'Size', choices: sizes.map((sz) => [sz, SIZES[sz][2]]), get: () => w.size, set: (v) => resizeWidget(w, v) });
+    items.push(...(type.menu ? type.menu(child, ctxFor(child)) : []));
+    if (type.renamable) items.push({ label: 'Rename', icon: ICON.pencil, action: () => renameWidget(child) });
+    items.push('sep', { label: `Take ${child.data.title || type.name} out of the stack`, icon: ICON.open, action: () => takeOut(w, child) });
+    items.push({ label: 'Remove stack', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
+    openMenu(anchor, items);
+  }
+  A.types.stack = {
+    name: 'Stack', blurb: 'Widgets stacked in one spot', icon: ICON.more, sizes: ['s', 't', 'w', 'l'], size: 's',
+    available: () => false, // made by dragging one widget onto another
+    init: () => ({ items: [], cur: 0 }),
+    render(w, body, ctx) {
+      const d = w.data;
+      d.items = (d.items || []).filter((c) => A.types[c.type]);
+      if (!d.items.length) { body.append(el('div', { class: 'w-empty', text: 'This stack is empty.' })); return; }
+      d.cur = Math.max(0, Math.min(d.cur || 0, d.items.length - 1));
+      const node = body.parentElement;
+      node.classList.toggle('stack-2', d.items.length === 2);
+      const view = el('div', { class: 'st-view' });
+      const slides = d.items.map((c, i) => {
+        c.size = w.size;
+        const slide = el('div', { class: `w-slide w-${c.type} size-${w.size}`, 'data-id': c.id, 'aria-hidden': String(i !== d.cur) }, el('div', { class: 'w-body' }));
+        slide.style.setProperty('--off', i - d.cur);
+        if (i !== d.cur) slide.inert = true;
+        view.append(slide);
+        try { A.types[c.type].render(c, slide.firstChild, ctxFor(c)); } catch (err) {
+          console.warn('Aurora: widget failed', c.type, err);
+          slide.firstChild.replaceChildren(el('div', { class: 'w-empty', text: 'This widget hit a problem.' }));
+        }
+        return slide;
+      });
+      const go = (i, focusDot) => {
+        d.cur = (i + d.items.length) % d.items.length;
+        slides.forEach((sl, j) => { sl.style.setProperty('--off', j - d.cur); sl.inert = j !== d.cur; sl.setAttribute('aria-hidden', String(j !== d.cur)); });
+        dots.forEach((b, j) => { b.classList.toggle('on', j === d.cur); b.setAttribute('aria-current', String(j === d.cur)); });
+        node.setAttribute('aria-label', `Stack: ${A.types[d.items[d.cur].type].name}`);
+        ctx.save();
+        if (focusDot) dots[d.cur].focus();
+      };
+      const dots = d.items.map((c, i) => el('button', {
+        type: 'button', class: `st-dot${i === d.cur ? ' on' : ''}`, 'aria-label': `Show ${c.data.title || A.types[c.type].name}`, 'aria-current': String(i === d.cur),
+        onclick: () => go(i), onkeydown: (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); go(d.cur + 1, true); }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); go(d.cur - 1, true); }
+        },
+      }));
+      let last = 0;
+      view.addEventListener('wheel', (e) => {
+        // Let lists inside the widget scroll first.
+        for (let n = e.target; n && n !== view; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return;
+        if (Math.abs(e.deltaY) < 4) return;
+        e.preventDefault();
+        const now = Date.now();
+        if (now - last < 450) return;
+        last = now;
+        go(d.cur + (e.deltaY > 0 ? 1 : -1));
+      }, { passive: false });
+      body.append(view, el('div', { class: 'st-dots', role: 'group', 'aria-label': 'Widgets in this stack' }, dots));
+      node.setAttribute('aria-label', `Stack: ${A.types[d.items[d.cur].type].name}`);
+    },
+    tick(w, node) {
+      for (const c of w.data.items || []) {
+        const t = A.types[c.type];
+        const slide = node.querySelector(`.w-slide[data-id="${c.id}"]`);
+        if (t && t.tick && slide) t.tick(c, slide);
+      }
+    },
+  };
+
+  /* ---------- glass depth ---------- */
+  // Widgets lean toward the mouse and a soft highlight slides over the glass.
+  const depth = { x: 0, y: 0, raf: 0, on: false };
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function depthFrame() {
+    depth.raf = 0;
+    const live = state.glassDepth && !reduceMotion.matches && depth.on;
+    for (const n of document.querySelectorAll('#board .widget')) {
+      if (!live || n.classList.contains('dragging')) { n.style.removeProperty('--rx'); n.style.removeProperty('--ry'); n.style.removeProperty('--lift'); n.style.removeProperty('--shine'); continue; }
+      const r = n.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = depth.x - cx, dy = depth.y - cy;
+      const near = Math.max(0, 1 - Math.hypot(dx, dy) / 700), tilt = 6;
+      const clamp = (v) => Math.max(-tilt, Math.min(tilt, v));
+      const inside = depth.x > r.left && depth.x < r.right && depth.y > r.top && depth.y < r.bottom;
+      n.style.setProperty('--rx', `${clamp((-dy / 300) * tilt * near).toFixed(2)}deg`);
+      n.style.setProperty('--ry', `${clamp((dx / 300) * tilt * near).toFixed(2)}deg`);
+      n.style.setProperty('--lift', inside ? '10px' : '0px');
+      n.style.setProperty('--hx', `${(((depth.x - r.left) / r.width) * 100).toFixed(1)}%`);
+      n.style.setProperty('--hy', `${(((depth.y - r.top) / r.height) * 100).toFixed(1)}%`);
+      n.style.setProperty('--shine', (0.05 + 0.09 * near).toFixed(3));
+    }
+  }
+  function depthKick() { if (!depth.raf) depth.raf = requestAnimationFrame(depthFrame); }
+  document.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; depth.x = e.clientX; depth.y = e.clientY; depth.on = true; depthKick(); }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { depth.on = false; depthKick(); });
+  window.addEventListener('blur', () => { depth.on = false; depthKick(); });
 
   /* ---------- first run ---------- */
   function widget(type, size, data) {
@@ -1343,7 +1509,7 @@
   const tu = { node: null, info: null, prevFocus: null, tabId: null };
   function focusWidget(id) {
     for (const m of ['home', 'work']) {
-      const w = state.data[m].widgets.find((x) => x.id === id && x.type === 'focus');
+      const w = allWidgets(state.data[m]).find((x) => x.id === id && x.type === 'focus');
       if (w) return w;
     }
     return null;
@@ -1464,13 +1630,14 @@
     if (typeof o.photoBlur === 'number' && o.photoBlur >= 0 && o.photoBlur <= 20) state.photoBlur = o.photoBlur;
     if (typeof o.clockBehind === 'boolean') state.clockBehind = o.clockBehind;
     if (typeof o.sunArc === 'boolean') state.sunArc = o.sunArc;
+    if (typeof o.glassDepth === 'boolean') { state.glassDepth = o.glassDepth; document.body.classList.toggle('no-depth', !o.glassDepth); }
   }
 
   async function init() {
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind', 'sunArc']), store.get('local', ['aurora', 'loc', 'weather'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind', 'sunArc', 'glassDepth']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
@@ -1522,7 +1689,7 @@
     if (api.storage && api.storage.onChanged) {
       api.storage.onChanged.addListener((changes, area) => {
         if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
-        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind || changes.sunArc)) {
+        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind || changes.sunArc || changes.glassDepth)) {
           readPhotoOpts(Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.newValue])));
           renderSky();
         }

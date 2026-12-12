@@ -310,7 +310,7 @@
     menu: (w, ctx) => {
       const d = w.data, items = [];
       if (d.habits.length > 1 && w.size !== 'w') items.push({ label: 'Show', choices: d.habits.slice(0, 3).map((h, i) => [i, h.name.slice(0, 10)]), get: () => d.sel || 0, set: (v) => { d.sel = v; ctx.save(); ctx.refresh(); } });
-      if (d.habits.length < 3) items.push({ label: 'Add a habit', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`.widget[data-id="${w.id}"] input`); if (i) i.focus(); } });
+      if (d.habits.length < 3) items.push({ label: 'Add a habit', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } });
       for (const h of d.habits) items.push({ label: `Remove “${h.name}”`, icon: ICON.trash, action: () => { d.habits = d.habits.filter((x) => x !== h); d.sel = 0; ctx.save(); ctx.refresh(); } });
       return items;
     },
@@ -891,7 +891,7 @@
       );
     },
     menu: (w, ctx) => [
-      ...(w.data.symbols.length < 8 ? [{ label: 'Add a symbol', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`.widget[data-id="${w.id}"] input`); if (i) i.focus(); } }] : []),
+      ...(w.data.symbols.length < 8 ? [{ label: 'Add a symbol', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } }] : []),
       ...w.data.symbols.map((s) => ({ label: `Remove ${short(s)}`, icon: ICON.trash, action: () => { w.data.symbols = w.data.symbols.filter((x) => x !== s); ctx.save(); ctx.refresh(); } })),
     ],
     tick: refill(60000),
@@ -955,7 +955,7 @@
     menu: (w, ctx) => [
       ...LEAGUES.map(([id, label]) => ({ label, icon: w.data.league === id ? ICON.check : I.score, action: () => { w.data.league = id; ctx.save(); ctx.refresh(); } })),
       'sep',
-      { label: w.data.team ? `Following ${w.data.team}` : 'Follow a team', icon: ICON.flag, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`.widget[data-id="${w.id}"] input`); if (i) i.focus(); } },
+      { label: w.data.team ? `Following ${w.data.team}` : 'Follow a team', icon: ICON.flag, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } },
     ],
     tick: refill(30000),
   };
@@ -969,7 +969,7 @@
     video: '<rect x="3" y="6.500" width="12" height="11" rx="2.500"/><path d="M15 10.500l6-3v9l-6-3z"/>',
     agenda: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 9.500h16M8 3.500v3M16 3.500v3M8 13.500h5M8 16.500h8"/>',
   });
-  const focusIn = (w) => { const i = document.querySelector(`.widget[data-id="${w.id}"] input, .widget[data-id="${w.id}"] select`); if (i) i.focus(); };
+  const focusIn = (w) => { const i = document.querySelector(`[data-id="${w.id}"] input, [data-id="${w.id}"] select`); if (i) i.focus(); };
   const startAdding = (w, ctx) => { adding.add(w.id); ctx.refresh(); focusIn(w); };
   const httpUrl = (raw) => {
     let s = String(raw || '').trim().replace(/^webcals?:\/\//i, 'https://').replace(/^feed:\/\//i, 'https://');
@@ -1060,7 +1060,7 @@
         el('div', { class: 'nw-meta', text: [it.source, it.at ? ago(it.at) : ''].filter(Boolean).join(' · ') }),
         el('div', { class: 'nw-foot x-foot' }, [
           el('span', { class: 'nw-dots', role: 'img', 'aria-label': `Story ${i + 1} of ${items.length}` }, items.map((_, k) => el('span', { class: k === i ? 'on' : '' }))),
-          items.length > 1 ? iconBtn('Next story', I.arrow, () => { newsAt.set(w.id, (i + 1) % items.length); ctx.refresh(); const b = document.querySelector(`.widget[data-id="${w.id}"] .nw-foot button`); if (b) b.focus(); }, 'nw-next', 13) : null,
+          items.length > 1 ? iconBtn('Next story', I.arrow, () => { newsAt.set(w.id, (i + 1) % items.length); ctx.refresh(); const b = document.querySelector(`[data-id="${w.id}"] .nw-foot button`); if (b) b.focus(); }, 'nw-next', 13) : null,
         ]),
       );
     },
