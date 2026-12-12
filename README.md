@@ -89,6 +89,9 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Glass depth**: widgets lean slightly toward your mouse, the one under it lifts, and a soft
   highlight slides over the glass. Turn it off in the Background panel; it's off if your computer
   is set to reduce motion.
+- **Glass shelf dock**: your apps sit on a thin glass shelf with a soft reflection, and grow as
+  your mouse passes over them, like the Mac dock. Prefer the old pill? Turn off "Glass shelf
+  dock" in the Background panel. With reduce motion on, the icons don't grow.
 - **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
   pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
   calendar, so keep it to yourself; Aurora stores it in this browser only.

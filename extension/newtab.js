@@ -24,7 +24,7 @@
   const SIZES = { s: [2, 2, 'Small'], t: [2, 4, 'Tall'], w: [4, 2, 'Wide'], l: [4, 4, 'Large'] };
 
   const state = {
-    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, sunArc: true, glassDepth: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
+    accent: 0, scene: 'photo:auto', sceneTime: 'auto', photoDim: 0, photoBlur: 0, clockBehind: true, sunArc: true, glassDepth: true, dockShelf: true, search: 'search', loc: null, weather: null, playing: null, closed: [],
     data: null, grid: null, spots: new Map(), openHosts: new Set(), sugg: [], sel: -1, lastSaved: '',
   };
 
@@ -622,9 +622,10 @@
   }
   function setPhotoOpt(patch, save = true) {
     Object.assign(state, patch);
-    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind, sunArc: state.sunArc, glassDepth: state.glassDepth });
-    document.body.classList.toggle('no-depth', !state.glassDepth);
+    if (save) store.set('sync', { photoDim: state.photoDim, photoBlur: state.photoBlur, clockBehind: state.clockBehind, sunArc: state.sunArc, glassDepth: state.glassDepth, dockShelf: state.dockShelf });
+    bodyOpts();
     depthKick();
+    dockReset();
     renderSky();
   }
   function fillScenePicker(node) {
@@ -705,6 +706,13 @@
         el('button', {
           type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.glassDepth), 'aria-label': 'Glass depth',
           onclick: () => { setPhotoOpt({ glassDepth: !state.glassDepth }); fillScenePicker(node); },
+        }),
+      ]),
+      el('div', { class: 'menu-row' }, [
+        el('span', { class: 'menu-text' }, [el('span', { class: 'menu-label', text: 'Glass shelf dock' }), el('small', { text: 'Apps sit on a glass shelf and grow as your mouse passes' })]),
+        el('button', {
+          type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(state.dockShelf), 'aria-label': 'Glass shelf dock',
+          onclick: () => { setPhotoOpt({ dockShelf: !state.dockShelf }); fillScenePicker(node); },
         }),
       ]),
       el('div', { class: 'pop-hint', text: hint }),
@@ -1474,6 +1482,35 @@
   document.documentElement.addEventListener('pointerleave', () => { depth.on = false; depthKick(); });
   window.addEventListener('blur', () => { depth.on = false; depthKick(); });
 
+  /* ---------- glass shelf dock ---------- */
+  // Icons grow as the mouse passes over them, with a smooth (cosine) falloff,
+  // and lift off the shelf as they grow.
+  const MAG = { zoom: 1.6, reach: 150, x: null, raf: 0 };
+  function dockFrame() {
+    MAG.raf = 0;
+    const dock = $('#dock');
+    if (!dock) return;
+    const live = state.dockShelf && !reduceMotion.matches && MAG.x !== null && !dragApp;
+    dock.classList.toggle('magnifying', live);
+    for (const n of dock.querySelectorAll('.dock-item')) {
+      if (!live) { n.style.removeProperty('--s'); continue; }
+      const r = n.getBoundingClientRect();
+      const d = Math.abs(MAG.x - (r.left + r.width / 2));
+      const t = Math.min(1, d / MAG.reach);
+      const s = 1 + (MAG.zoom - 1) * (Math.cos(t * Math.PI) + 1) / 2;
+      n.style.setProperty('--s', s.toFixed(3));
+    }
+  }
+  function dockKick() { if (!MAG.raf) MAG.raf = requestAnimationFrame(dockFrame); }
+  function dockReset() { MAG.x = null; dockKick(); }
+  function wireDockShelf() {
+    const dock = $('#dock');
+    dock.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; MAG.x = e.clientX; dockKick(); }, { passive: true });
+    dock.addEventListener('pointerleave', dockReset);
+    dock.addEventListener('dragstart', dockReset);
+    window.addEventListener('blur', dockReset);
+  }
+
   /* ---------- first run ---------- */
   function widget(type, size, data) {
     return { id: uid(), type, size, pos: null, data: { ...(A.types[type] && A.types[type].init ? A.types[type].init() : {}), ...data } };
@@ -1630,14 +1667,20 @@
     if (typeof o.photoBlur === 'number' && o.photoBlur >= 0 && o.photoBlur <= 20) state.photoBlur = o.photoBlur;
     if (typeof o.clockBehind === 'boolean') state.clockBehind = o.clockBehind;
     if (typeof o.sunArc === 'boolean') state.sunArc = o.sunArc;
-    if (typeof o.glassDepth === 'boolean') { state.glassDepth = o.glassDepth; document.body.classList.toggle('no-depth', !o.glassDepth); }
+    if (typeof o.glassDepth === 'boolean') state.glassDepth = o.glassDepth;
+    if (typeof o.dockShelf === 'boolean') state.dockShelf = o.dockShelf;
+    bodyOpts();
+  }
+  function bodyOpts() {
+    document.body.classList.toggle('no-depth', !state.glassDepth);
+    document.body.classList.toggle('dock-shelf', state.dockShelf);
   }
 
   async function init() {
     buildAccents();
     renderClock();
 
-    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind', 'sunArc', 'glassDepth']), store.get('local', ['aurora', 'loc', 'weather'])]);
+    const [sync, local] = await Promise.all([store.get('sync', ['accent', 'scene', 'sceneTime', 'photoDim', 'photoBlur', 'clockBehind', 'sunArc', 'glassDepth', 'dockShelf']), store.get('local', ['aurora', 'loc', 'weather'])]);
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
@@ -1669,6 +1712,7 @@
     $('#add-widget').addEventListener('click', (e) => openGallery(e.currentTarget));
     $('#scene-btn').addEventListener('click', (e) => openScenePicker(e.currentTarget));
     $('#dock').addEventListener('keydown', dockKeys);
+    wireDockShelf();
     document.addEventListener('keydown', (e) => {
       if (tu.node) return;
       if (e.key === 'Escape' && voice.on) { e.preventDefault(); stopVoice(); return; }
@@ -1689,7 +1733,7 @@
     if (api.storage && api.storage.onChanged) {
       api.storage.onChanged.addListener((changes, area) => {
         if (area === 'sync' && changes.accent && Number.isInteger(changes.accent.newValue)) applyAccent(changes.accent.newValue);
-        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind || changes.sunArc || changes.glassDepth)) {
+        if (area === 'sync' && (changes.photoDim || changes.photoBlur || changes.clockBehind || changes.sunArc || changes.glassDepth || changes.dockShelf)) {
           readPhotoOpts(Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.newValue])));
           renderSky();
         }
