@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Aurora",
   "description": "The Aurora look for Chrome: a dark glass new tab page and a sidebar with vertical tabs, Spaces, a one bar and an arc of light that follows the sun.",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -44,7 +44,8 @@
     "sidePanel",
     "geolocation",
     "readingList",
-    "scripting"
+    "scripting",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://api.open-meteo.com/*",

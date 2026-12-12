@@ -77,6 +77,14 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
   pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
   calendar, so keep it to yourself; Aurora stores it in this browser only.
+- **Peek** (any page): right-click a link and choose **Open link in Peek** to look at it in a
+  floating window over the page, without opening a tab. Press Escape or click back on your page to
+  close it; **Open as tab** moves it into your window as a real tab, so it doesn't reload. Turn on
+  **Shift-click to Peek** (right-click a link, "Turn on Shift-click to Peek…") and Shift-click
+  opens a small Peek right by the link; press Space or **Expand** to make it the big card, which
+  dims the page behind. Ctrl+Enter (Cmd+Enter) opens it as a tab. A link clicked inside a Peek
+  stays in the Peek. A Peek is a small Chrome window, so it can't have rounded glass corners or
+  sit inside the page.
 - **Accent picker**: six colours, top right (hover to see them). Your choice syncs with your
   Chrome profile.
 
@@ -96,6 +104,10 @@ music tab and clicks that page's own play and skip buttons; nothing leaves your 
 Currency gets daily European Central Bank rates from [Frankfurter](https://frankfurter.dev).
 News fetches only the feeds you add, and Calendar agenda only your iCal link; Chrome asks your
 OK for each of those sites when you add it.
+Peek works on its own with no extra access. Shift-click to Peek needs access to the pages you
+visit, because it adds a small script to each page that listens for Shift-clicks on links and
+draws the Peek's buttons; it reads nothing and sends nothing. You can turn it off on the same page
+you turned it on, or in Chrome's extension settings.
 Recently visited, Open tabs and Read later read your history, tabs and reading list locally.
 This is why the extension asks for access to your reading list, to those data sites and to the
 four music sites.
