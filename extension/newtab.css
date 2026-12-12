@@ -778,3 +778,58 @@ a.sc-row:hover, a.sc-one:hover { background: rgba(255, 255, 255, .05); }
 .w-agenda a.ag-where:hover { text-decoration: underline; }
 .w-agenda .ag-then { font-size: 11px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .w-agenda .ag-help { font-size: 12px; color: var(--accent); margin: -4px 0 8px; }
+
+/* ---------- Focus: Time's up ---------- */
+#timesup {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: rgba(4, 7, 15, .88); backdrop-filter: blur(18px);
+  color: #eef2ff; animation: tu-fade .35s ease-out both, tu-edge 2.6s ease-in-out .6s infinite;
+}
+.tu-glow {
+  position: absolute; left: 50%; top: 44%; width: 980px; height: 980px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent2) 10%, transparent) 38%, transparent 62%);
+  animation: tu-breathe 5s ease-in-out infinite;
+}
+.tu-pill {
+  position: absolute; top: 28px; left: 36px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); font-size: 14px; font-weight: 500;
+}
+.tu-dot { width: 8px; height: 8px; border-radius: 50%; background: #5fe3b0; }
+.tu-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 20px 20px 60px; }
+.tu-ring { position: relative; width: 240px; height: 240px; flex: none; animation: tu-pop .9s cubic-bezier(.2, .9, .3, 1.2) .75s both; }
+.tu-ring svg { position: absolute; inset: 0; }
+.tu-rip { position: absolute; inset: 0; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 80%, transparent); animation: tu-ripple 2.7s ease-out .9s infinite both; }
+.tu-rip:nth-child(2) { animation-delay: 1.8s; }
+.tu-rip:nth-child(3) { animation-delay: 2.7s; }
+.tu-sweep { animation: tu-sweep .8s ease-in both; }
+.tu-check { animation: tu-draw .5s ease-out .95s both; }
+.tu-text { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.tu-text h1 { margin: 0; font-size: clamp(44px, 7vw, 68px); line-height: 1; font-weight: 700; letter-spacing: -0.02em; }
+.tu-text p { margin: 0; font-size: 19px; color: #c3cde6; }
+.tu-chips { display: flex; gap: 10px; }
+.tu-chip { padding: 7px 14px; border-radius: 999px; background: rgba(255, 255, 255, .07); font-size: 14px; color: #c9d3ea; }
+.tu-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.tu-btn {
+  height: 52px; padding: 0 24px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08);
+  color: #eef2ff; font-size: 16px; font-weight: 500; font-family: inherit; cursor: pointer;
+}
+.tu-btn:hover { background: rgba(255, 255, 255, .14); }
+.tu-btn.primary { border: 0; background: var(--accent); color: #061026; font-weight: 600; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
+.tu-btn.primary:hover { filter: brightness(1.08); }
+.tu-btn.quiet { border-color: transparent; background: transparent; color: #b7c2dc; }
+.tu-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.tu-up { animation: tu-rise .7s cubic-bezier(.2, .8, .2, 1) 1.1s both; }
+.tu-chips.tu-up { animation-delay: 1.3s; }
+.tu-row.tu-up { animation-delay: 1.45s; }
+.tu-foot { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font-size: 14px; color: #8f9bb8; }
+@keyframes tu-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tu-edge { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 50% { box-shadow: inset 0 0 140px 6px color-mix(in srgb, var(--accent) 38%, transparent); } }
+@keyframes tu-breathe { 0%, 100% { opacity: .5; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } }
+@keyframes tu-pop { 0% { transform: scale(.8); } 55% { transform: scale(1.07); } 100% { transform: scale(1); } }
+@keyframes tu-ripple { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.5); opacity: 0; } }
+@keyframes tu-sweep { from { stroke-dashoffset: 140; } to { stroke-dashoffset: 0; } }
+@keyframes tu-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes tu-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #timesup, .tu-glow, .tu-ring, .tu-sweep, .tu-check, .tu-up { animation: none; }
+  .tu-rip { display: none; }
+}

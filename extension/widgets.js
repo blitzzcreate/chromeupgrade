@@ -92,11 +92,12 @@
       const toggle = () => {
         if (d.end) { d.left = Math.max(1000, d.end - Date.now()); d.end = 0; } else { d.end = Date.now() + (d.left || focusTotal(d)); d.left = 0; }
         ctx.save();
+        A.syncFocus(w);
         ctx.refresh();
         body.querySelector('.f-play').focus();
       };
-      const reset = () => { Object.assign(d, { phase: 'focus', end: 0, left: 0 }); ctx.save(); ctx.refresh(); };
-      const skip = () => { Object.assign(d, { phase: d.phase === 'break' ? 'focus' : 'break', end: 0, left: 0 }); ctx.save(); ctx.refresh(); };
+      const reset = () => { Object.assign(d, { phase: 'focus', end: 0, left: 0 }); ctx.save(); A.syncFocus(w); ctx.refresh(); };
+      const skip = () => { Object.assign(d, { phase: d.phase === 'break' ? 'focus' : 'break', end: 0, left: 0 }); ctx.save(); A.syncFocus(w); ctx.refresh(); };
       body.append(
         head(w, d.phase === 'break' ? 'Break' : 'Focus', el('span', { class: 'w-meta', text: d.phase === 'break' ? `${d.brk} min` : `${d.minutes} min` })),
         el('div', { class: 'f-main' }, [
@@ -117,7 +118,8 @@
         Object.assign(d, { phase: wasFocus ? 'break' : 'focus', end: 0, left: 0 });
         A.save();
         A.fillWidget(w);
-        A.toast(wasFocus ? 'Focus session done. Time for a break.' : 'Break over. Ready when you are.');
+        // In Chrome the extension shows Time's up (and plays Soft pulse) wherever you are.
+        if (!A.hasBg()) A.toast(wasFocus ? 'Focus session done. Time for a break.' : 'Break over. Ready when you are.');
         return;
       }
       const left = focusLeft(d);
@@ -127,8 +129,12 @@
       if (prog) prog.setAttribute('stroke-dasharray', `${(1 - left / focusTotal(d)) * 100} 100`);
     },
     menu: (w, ctx) => [
-      { label: 'Focus', choices: [[15, '15'], [25, '25'], [45, '45'], [50, '50']], get: () => w.data.minutes, set: (v) => { Object.assign(w.data, { minutes: v, end: 0, left: 0, phase: 'focus' }); ctx.save(); ctx.refresh(); } },
-      { label: 'Break', choices: [[5, '5'], [10, '10'], [15, '15']], get: () => w.data.brk, set: (v) => { w.data.brk = v; if (w.data.phase === 'break') Object.assign(w.data, { end: 0, left: 0 }); ctx.save(); ctx.refresh(); } },
+      { label: 'Focus', choices: [[15, '15'], [25, '25'], [45, '45'], [50, '50']], get: () => w.data.minutes, set: (v) => { Object.assign(w.data, { minutes: v, end: 0, left: 0, phase: 'focus' }); ctx.save(); A.syncFocus(w); ctx.refresh(); } },
+      { label: 'Break', choices: [[5, '5'], [10, '10'], [15, '15']], get: () => w.data.brk, set: (v) => { w.data.brk = v; if (w.data.phase === 'break') Object.assign(w.data, { end: 0, left: 0 }); ctx.save(); A.syncFocus(w); ctx.refresh(); } },
+      ...(A.hasBg() ? [
+        { label: "Preview Time's up", icon: ICON.timer, action: () => A.previewTimesUp() },
+        { label: 'Show it over websites…', icon: ICON.timer, action: () => A.api.tabs.create({ url: A.api.runtime.getURL('peek-setup.html') }) },
+      ] : []),
     ],
   };
 

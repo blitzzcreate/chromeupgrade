@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aurora: Shift-click to Peek</title>
+<title>Aurora: Shift-click to Peek and Time's up</title>
 <style>
   html { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(circle at 78% 0%, rgba(255, 180, 94, .3) 0, transparent 46%), radial-gradient(circle at 0% 100%, rgba(123, 92, 255, .3) 0, transparent 48%), #0b0f1a; }
@@ -29,9 +29,10 @@
     <li>A bar inside the Peek: <b>Expand</b>, <b>Open as tab</b>, <b>Close</b></li>
     <li><b>Esc</b> to close and <b>Ctrl+Enter</b> (⌘↵ on a Mac) to keep it as a tab</li>
     <li>The page behind dims while a big Peek is open</li>
+    <li>When a <b>Focus</b> round ends, <b>Time's up</b> shows over the site you're on (without this you get a notification)</li>
   </ul>
   <div class="row"><button id="on" type="button">Turn on</button><button id="off" class="ghost" type="button" hidden>Turn off</button><span id="state" role="status"></span></div>
-  <small>Chrome will ask to let Aurora "read and change" the sites you visit. Aurora only uses this to notice a Shift-click on a link and to draw the Peek bar. It reads nothing from the page and sends nothing anywhere. You can turn it off here at any time.</small>
+  <small>Chrome will ask to let Aurora "read and change" the sites you visit. Aurora only uses this to notice a Shift-click on a link, to draw the Peek bar and to show Time's up. It reads nothing from the page and sends nothing anywhere. You can turn it off here at any time.</small>
 </main>
 <script src="peek-setup.js"></script>
 </body>

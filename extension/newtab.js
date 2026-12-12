@@ -1335,11 +1335,109 @@
     state.playing = playing ? { id: playing.id, windowId: playing.windowId, title: playing.title || 'A tab' } : null;
   }
 
+
+  /* ---------- Focus: Time's up ---------- */
+  // The extension's background ends the round (so it works with no new tab open) and asks the
+  // new tab you're looking at to show this. The buttons start a break, another round, or stop.
+  const hasBg = () => !!(api.runtime && api.runtime.id && api.runtime.sendMessage);
+  const tu = { node: null, info: null, prevFocus: null, tabId: null };
+  function focusWidget(id) {
+    for (const m of ['home', 'work']) {
+      const w = state.data[m].widgets.find((x) => x.id === id && x.type === 'focus');
+      if (w) return w;
+    }
+    return null;
+  }
+  function syncFocus(w) {
+    if (!hasBg()) return;
+    const d = w.data;
+    const run = d.end ? { id: w.id, end: d.end, phase: d.phase, minutes: d.minutes, brk: d.brk } : null;
+    api.runtime.sendMessage({ focus: 'set', run }).catch(() => {});
+  }
+  const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ''}` : `${m} min`);
+  function hideTimesUp() {
+    if (!tu.node) return;
+    tu.node.remove();
+    tu.node = null;
+    tu.info = null;
+    if (tu.prevFocus && tu.prevFocus.focus) tu.prevFocus.focus();
+  }
+  function timesUpChoose(what) {
+    const info = tu.info;
+    hideTimesUp();
+    const w = info && info.id && focusWidget(info.id);
+    if (w && what !== 'done') {
+      const phase = what === 'break' ? 'break' : 'focus';
+      Object.assign(w.data, { phase, end: Date.now() + (phase === 'break' ? w.data.brk : w.data.minutes) * 60000, left: 0 });
+      flush();
+      fillWidget(w);
+    }
+    if (w) syncFocus(w);
+    // Close the same Time's up everywhere else (other tabs, the notification).
+    if (hasBg()) api.runtime.sendMessage({ focus: 'action', do: 'close' }).catch(() => {});
+  }
+  function showTimesUp(info) {
+    hideTimesUp();
+    tu.info = info;
+    const brk = info.kind === 'break';
+    const choices = brk
+      ? [['again', 'Start focusing', 'primary'], ['done', 'Not yet', 'quiet']]
+      : [['break', `Take a ${info.brk}-min break`, 'primary'], ['again', 'One more round', ''], ['done', 'Done for now', 'quiet']];
+    const ring = svg('svg', { width: 240, height: 240, viewBox: '0 0 240 240', 'aria-hidden': 'true' });
+    ring.append(
+      svg('circle', { cx: 120, cy: 120, r: 100, fill: 'color-mix(in srgb, var(--accent) 12%, transparent)', stroke: 'rgba(255,255,255,.1)', 'stroke-width': 12 }),
+      svg('circle', { class: 'tu-sweep', cx: 120, cy: 120, r: 100, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 12, 'stroke-linecap': 'round', 'stroke-dasharray': 629, transform: 'rotate(-90 120 120)' }),
+      svg('path', { class: 'tu-check', d: 'M84 122 L110 148 L158 94', fill: 'none', stroke: '#fff', 'stroke-width': 14, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': 100 }),
+    );
+    const chips = [];
+    if (!brk && info.today) chips.push(el('span', { class: 'tu-chip', text: `${fmtMins(info.today)} focused today` }));
+    const buttons = choices.map(([what, label, kind]) => el('button', { type: 'button', class: `tu-btn ${kind}`, text: label, onclick: () => timesUpChoose(what) }));
+    tu.node = el('div', { id: 'timesup', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'tu-title', 'aria-describedby': 'tu-sub' }, [
+      el('div', { class: 'tu-glow', 'aria-hidden': 'true' }),
+      el('div', { class: 'tu-pill' }, [el('span', { class: 'tu-dot' }), document.createTextNode(brk ? 'Break · finished' : 'Focus · finished')]),
+      el('div', { class: 'tu-center' }, [
+        el('div', { class: 'tu-ring' }, [el('div', { class: 'tu-rip' }), el('div', { class: 'tu-rip' }), el('div', { class: 'tu-rip' }), ring]),
+        el('div', { class: 'tu-text tu-up' }, [
+          el('h1', { id: 'tu-title', text: brk ? "Break's over" : "Time's up" }),
+          el('p', { id: 'tu-sub', text: brk ? `${info.brk} minutes of rest. Ready for another round?` : `${info.minutes} minutes of focus` }),
+        ]),
+        chips.length ? el('div', { class: 'tu-chips tu-up' }, chips) : null,
+        el('div', { class: 'tu-row tu-up' }, buttons),
+      ]),
+      el('div', { class: 'tu-foot', text: 'Esc: ' + (brk ? 'not yet' : 'done for now') }),
+    ]);
+    tu.node.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); timesUpChoose('done'); }
+      if (e.key === 'Tab') { // keep focus on the buttons
+        const i = buttons.indexOf(document.activeElement);
+        e.preventDefault();
+        buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+      }
+    });
+    tu.prevFocus = document.activeElement;
+    document.body.append(tu.node);
+    buttons[0].focus({ preventScroll: true });
+  }
+  async function listenTimesUp() {
+    if (!hasBg()) return;
+    try { tu.tabId = (await api.tabs.getCurrent()).id; } catch { /* not in a tab */ }
+    api.runtime.onMessage.addListener((msg, _sender, reply) => {
+      if (!msg) return undefined;
+      if (msg.timesUpClose) hideTimesUp();
+      if (msg.timesUp && msg.tabId === tu.tabId) { showTimesUp(msg.timesUp); reply(true); }
+      return undefined;
+    });
+    // A round ended while you were somewhere else and you haven't chosen yet: show it here.
+    const pending = await api.runtime.sendMessage({ focus: 'pending' }).catch(() => null);
+    if (pending && pending !== true && !tu.node) showTimesUp(pending);
+  }
+
   /* ---------- shared with widgets.js ---------- */
   Object.assign(A, {
     api, el, svg, icon, ICON, uid, save, toast, openPop, closePop, openMenu, popOpenFor, appIcon, openAddApp,
     hostOf, fmtTime, weather, weatherIcon, describeWeather, geocode, refreshType, fillWidget, removeApp,
     dockApps: () => cur().apps, renderDock, dragging: () => dragApp,
+    syncFocus, hasBg, previewTimesUp: () => hasBg() && api.runtime.sendMessage({ focus: 'preview' }).catch(() => {}),
   });
 
   /* ---------- start ---------- */
@@ -1405,6 +1503,7 @@
     $('#scene-btn').addEventListener('click', (e) => openScenePicker(e.currentTarget));
     $('#dock').addEventListener('keydown', dockKeys);
     document.addEventListener('keydown', (e) => {
+      if (tu.node) return;
       if (e.key === 'Escape' && voice.on) { e.preventDefault(); stopVoice(); return; }
       if (e.key === 'Escape' && pop.node) { const a = pop.anchor; closePop(); a.focus(); return; }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
@@ -1456,6 +1555,7 @@
     renderBoard();
     if (!validData(local.aurora)) flush();
     weather.refresh(false);
+    listenTimesUp();
     setInterval(tick, 1000);
     tick.minute = new Date().getMinutes();
   }

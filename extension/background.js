@@ -167,3 +167,135 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 chrome.runtime.onInstalled.addListener(() => { buildMenus(); syncPeekScript(); });
 chrome.runtime.onStartup.addListener(() => { buildMenus(); syncPeekScript(); });
+
+/* ---------- Focus timer: Time's up ---------- */
+// The Focus widget tells us when a round ends; an alarm fires then even if no Aurora tab is open.
+// On the Aurora new tab it shows the full Time's up screen; on any other site (with page access)
+// the page dims and a Time's up card sits in the middle; otherwise a notification. Soft pulse plays.
+const FOCUS_ALARM = 'aurora-focus';
+const dayKey = () => new Date().toDateString();
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || typeof msg.focus !== 'string') return undefined;
+  (async () => {
+    if (msg.focus === 'set') await setFocusRun(msg.run);
+    else if (msg.focus === 'action') await focusAction(msg.do);
+    else if (msg.focus === 'pending') return reply(await pendingTimesUp());
+    else if (msg.focus === 'preview') await timesUp({ kind: 'focus', minutes: 25, brk: 5, preview: true });
+    reply(true);
+  })();
+  return true;
+});
+
+async function setFocusRun(run) {
+  await chrome.alarms.clear(FOCUS_ALARM);
+  if (run && run.end > Date.now()) {
+    await chrome.storage.local.set({ focusRun: run });
+    await chrome.alarms.create(FOCUS_ALARM, { when: run.end });
+  } else {
+    await chrome.storage.local.remove('focusRun');
+  }
+}
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== FOCUS_ALARM) return;
+  const { focusRun: run } = await chrome.storage.local.get('focusRun');
+  if (!run) return;
+  await chrome.storage.local.remove('focusRun');
+  await flipWidget(run);
+  let today = 0;
+  if (run.phase !== 'break') {
+    const { focusToday: t } = await chrome.storage.local.get('focusToday');
+    today = (t && t.day === dayKey() ? t.min : 0) + run.minutes;
+    await chrome.storage.local.set({ focusToday: { day: dayKey(), min: today } });
+  }
+  await timesUp({ kind: run.phase === 'break' ? 'break' : 'focus', minutes: run.minutes, brk: run.brk, today, id: run.id });
+});
+
+// Move the widget on to its next phase in the saved layout, unless a new tab already did.
+async function editFocusWidget(id, fn) {
+  const { aurora } = await chrome.storage.local.get('aurora');
+  if (!aurora) return null;
+  for (const mode of ['home', 'work']) {
+    const w = aurora[mode] && (aurora[mode].widgets || []).find((x) => x.id === id && x.type === 'focus');
+    if (w) { if (fn(w.data) !== false) await chrome.storage.local.set({ aurora }); return w.data; }
+  }
+  return null;
+}
+function flipWidget(run) {
+  return editFocusWidget(run.id, (d) => {
+    if (d.end !== run.end) return false;
+    Object.assign(d, { phase: run.phase === 'break' ? 'focus' : 'break', end: 0, left: 0 });
+  });
+}
+
+async function timesUp(info) {
+  await chrome.storage.session.set({ timesUp: { ...info, at: Date.now() } });
+  playPulse();
+  const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+  const [tab] = win ? await chrome.tabs.query({ active: true, windowId: win.id }) : [];
+  const url = tab ? tab.url || tab.pendingUrl || '' : '';
+  let shown = false;
+  if (tab && (url.startsWith('chrome://newtab') || url.startsWith(chrome.runtime.getURL('newtab.html')))) {
+    shown = await chrome.runtime.sendMessage({ timesUp: info, tabId: tab.id }).then((r) => r === true, () => false);
+  } else if (tab && /^https?:/i.test(url) && (await chrome.permissions.contains({ origins: [url] }))) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['timesup.js'] });
+      shown = await chrome.tabs.sendMessage(tab.id, { timesUp: info }).then((r) => r === true, () => false);
+    } catch { shown = false; }
+  }
+  // Not on a page Aurora can draw on, or Chrome isn't in front: a notification as well.
+  if (!shown || !win || !win.focused) notifyTimesUp(info);
+}
+
+function timesUpText(info) {
+  return info.kind === 'break'
+    ? { title: "Break's over", message: 'Ready for another round?', buttons: ['Start focusing', 'Not yet'] }
+    : { title: "Time's up", message: `${info.minutes} minutes of focus done.`, buttons: [`Take a ${info.brk}-min break`, 'One more round'] };
+}
+function notifyTimesUp(info) {
+  const t = timesUpText(info);
+  chrome.notifications.create('aurora-timesup', {
+    type: 'basic', iconUrl: 'icons/icon128.png', title: t.title, message: t.message,
+    buttons: t.buttons.map((title) => ({ title })), requireInteraction: true, silent: true,
+  });
+}
+chrome.notifications.onButtonClicked.addListener(async (id, i) => {
+  if (id !== 'aurora-timesup') return;
+  const p = await pendingTimesUp();
+  const kind = p ? p.kind : 'focus';
+  focusAction(kind === 'break' ? (i === 0 ? 'again' : 'done') : (i === 0 ? 'break' : 'again'));
+});
+chrome.notifications.onClosed.addListener((id, byUser) => { if (id === 'aurora-timesup' && byUser) focusAction('done'); });
+
+async function pendingTimesUp() {
+  const { timesUp: t } = await chrome.storage.session.get('timesUp');
+  return t && Date.now() - t.at < 30 * 60000 ? t : null;
+}
+
+// What the buttons do: break, again (one more round) or done. Every open Time's up goes away.
+async function focusAction(what) {
+  const p = await pendingTimesUp();
+  await chrome.storage.session.remove('timesUp');
+  chrome.notifications.clear('aurora-timesup');
+  chrome.runtime.sendMessage({ timesUpClose: true }).catch(() => {});
+  for (const t of await chrome.tabs.query({ url: ['https://*/*', 'http://*/*'] })) chrome.tabs.sendMessage(t.id, { timesUpClose: true }).catch(() => {});
+  if (!p || p.preview || !p.id || what === 'close') return;
+  if (what === 'done') return;
+  let run = null;
+  await editFocusWidget(p.id, (d) => {
+    const phase = what === 'break' ? 'break' : 'focus';
+    const end = Date.now() + (phase === 'break' ? d.brk : d.minutes) * 60000;
+    Object.assign(d, { phase, end, left: 0 });
+    run = { id: p.id, end, phase, minutes: d.minutes, brk: d.brk };
+  });
+  if (run) await setFocusRun(run);
+}
+
+async function playPulse() {
+  try {
+    const has = (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0;
+    if (!has) await chrome.offscreen.createDocument({ url: 'sound.html', reasons: ['AUDIO_PLAYBACK'], justification: 'Plays the Focus timer sound when a round ends.' });
+    await chrome.runtime.sendMessage({ sound: 'pulse' });
+  } catch { /* no sound is better than an error */ }
+}

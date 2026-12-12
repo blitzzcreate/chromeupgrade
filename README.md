@@ -77,6 +77,15 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
   pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
   calendar, so keep it to yourself; Aurora stores it in this browser only.
+- **Time's up** (Focus timer, extension only): when a focus round or break ends, Aurora plays
+  **Soft pulse** (three short, low beeps) and shows Time's up wherever you are, even if no new tab
+  is open. On the new tab it fills the screen: the ring finishes, a check draws in, rings ripple
+  out and the screen edges pulse until you pick **Take a break**, **One more round** or
+  **Done for now** (Esc). On any other site the page dims and a Time's up card sits in the middle
+  (Esc goes back to your page); this needs the same page access as Shift-click to Peek, which you
+  can turn on from the Focus widget's ··· menu ("Show it over websites…"). Without it, or when
+  Chrome isn't in front, you get a notification with the same buttons. Use "Preview Time's up" in
+  the ··· menu to see it.
 - **Peek** (any page): right-click a link and choose **Open link in Peek** to look at it in a
   floating window over the page, without opening a tab. Press Escape or click back on your page to
   close it; **Open as tab** moves it into your window as a real tab, so it doesn't reload. Turn on
@@ -104,6 +113,7 @@ music tab and clicks that page's own play and skip buttons; nothing leaves your 
 Currency gets daily European Central Bank rates from [Frankfurter](https://frankfurter.dev).
 News fetches only the feeds you add, and Calendar agenda only your iCal link; Chrome asks your
 OK for each of those sites when you add it.
+Time's up only draws on the page you're on at the moment a round ends, and reads nothing.
 Peek works on its own with no extra access. Shift-click to Peek needs access to the pages you
 visit, because it adds a small script to each page that listens for Shift-clicks on links and
 draws the Peek's buttons; it reads nothing and sends nothing. You can turn it off on the same page
