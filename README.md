@@ -60,6 +60,12 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   Weather (with a 5-day forecast when wide), Calendar, Countdown and App folder. Drag a widget
   to move it; it snaps to a grid and stays clear of the clock, search and dock. Use the **···**
   button on a widget to resize it (small, tall, wide, large), rename it, or remove it (with undo).
+- **More widgets**: Recently visited, Open tabs (count, by site, close duplicates), Read later
+  (Chrome's reading list), Habits (one habit, a week of three, or a month), Water and breaks,
+  Word or quote of the day, Calculator and unit converter, Year progress, Sunrise and sunset,
+  Air quality, Moon phase, Hourly forecast, Now playing (play, pause and skip for a Spotify,
+  YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance) and Sports scores
+  (ESPN). Recently visited, Read later, Now playing and Stocks are in the Chrome extension only.
 - **Accent picker**: six colours, top right (hover to see them). Your choice syncs with your
   Chrome profile.
 
@@ -71,5 +77,13 @@ Your apps, notes, tasks and layout are stored in your browser only. Weather need
 Without it, the arc assumes 6:30 AM to 6:30 PM. When you add an app, Aurora asks that site for its
 home-screen icon and, if it has none, Google's favicon service for its icon (once per app).
 A photo of your own stays in this browser and is not synced.
+
+Some widgets fetch data, and only while that widget is on your page: Air quality and Hourly
+forecast send your coordinates to Open-Meteo; Stocks sends the symbols you list to Yahoo Finance;
+Sports scores asks ESPN for the league you pick. Now playing reads the track title from an open
+music tab and clicks that page's own play and skip buttons; nothing leaves your browser.
+Recently visited, Open tabs and Read later read your history, tabs and reading list locally.
+This is why the extension asks for access to your reading list, to those data sites and to the
+four music sites.
 
 To change where Ask goes, edit `ASK_URL` at the top of `extension/newtab.js`.

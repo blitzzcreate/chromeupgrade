@@ -765,7 +765,7 @@
         this.failed = true;
       }
       this.loading = false;
-      refreshType('weather');
+      for (const t of ['weather', 'sun', 'air', 'hourly', 'moon']) refreshType(t);
     },
     locate() {
       if (!navigator.geolocation) { this.askingCity = true; refreshType('weather'); return; }
@@ -1225,7 +1225,7 @@
   }
   function openGallery(btn) {
     if (popOpenFor(btn)) return closePop();
-    const items = Object.entries(A.types).map(([id, t]) => el('button', {
+    const items = Object.entries(A.types).filter(([, t]) => !t.available || t.available()).map(([id, t]) => el('button', {
       type: 'button', class: 'g-item', onclick: () => { closePop(); addWidget(id); },
     }, [el('span', { class: 'g-icon' }, icon(t.icon, 20)), el('span', { class: 'g-text' }, [el('b', { text: t.name }), el('small', { text: t.blurb })])]));
     const node = openPop(btn, [
