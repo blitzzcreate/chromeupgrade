@@ -65,7 +65,12 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   Word or quote of the day, Calculator and unit converter, Year progress, Sunrise and sunset,
   Air quality, Moon phase, Hourly forecast, Now playing (play, pause and skip for a Spotify,
   YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance) and Sports scores
-  (ESPN). Recently visited, Read later, Now playing and Stocks are in the Chrome extension only.
+  (ESPN), News headlines (RSS or Atom feeds you choose), Currency (rates and a converter) and
+  Calendar agenda (your next event). Recently visited, Read later, Now playing, Stocks, News
+  and Calendar agenda are in the Chrome extension only.
+- **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
+  pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
+  calendar, so keep it to yourself; Aurora stores it in this browser only.
 - **Accent picker**: six colours, top right (hover to see them). Your choice syncs with your
   Chrome profile.
 
@@ -82,6 +87,9 @@ Some widgets fetch data, and only while that widget is on your page: Air quality
 forecast send your coordinates to Open-Meteo; Stocks sends the symbols you list to Yahoo Finance;
 Sports scores asks ESPN for the league you pick. Now playing reads the track title from an open
 music tab and clicks that page's own play and skip buttons; nothing leaves your browser.
+Currency gets daily European Central Bank rates from [Frankfurter](https://frankfurter.dev).
+News fetches only the feeds you add, and Calendar agenda only your iCal link; Chrome asks your
+OK for each of those sites when you add it.
 Recently visited, Open tabs and Read later read your history, tabs and reading list locally.
 This is why the extension asks for access to your reading list, to those data sites and to the
 four music sites.

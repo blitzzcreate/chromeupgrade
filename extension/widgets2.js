@@ -959,4 +959,386 @@
     ],
     tick: refill(30000),
   };
+
+  /* ---------- shared by News, Currency and Calendar ---------- */
+  Object.assign(I, {
+    news: '<path d="M5 5h11.500v13.500a2 2 0 0 0 4 0V9h-4"/><path d="M5 5v13.500a2 2 0 0 0 2 2h11.500M8.500 9.500h4.500M8.500 13h4.500M8.500 16.500h4.500"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    swap: '<path d="M7 4v16M7 4L3.500 7.500M7 4l3.500 3.500M17 20V4M17 20l-3.500-3.500M17 20l3.500-3.500"/>',
+    coins: '<circle cx="9" cy="9" r="5.500"/><path d="M14.200 10.600a5.500 5.500 0 1 1-3.600 3.600M9 7v4M7.500 9h3"/>',
+    video: '<rect x="3" y="6.500" width="12" height="11" rx="2.500"/><path d="M15 10.500l6-3v9l-6-3z"/>',
+    agenda: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 9.500h16M8 3.500v3M16 3.500v3M8 13.500h5M8 16.500h8"/>',
+  });
+  const focusIn = (w) => { const i = document.querySelector(`.widget[data-id="${w.id}"] input, .widget[data-id="${w.id}"] select`); if (i) i.focus(); };
+  const startAdding = (w, ctx) => { adding.add(w.id); ctx.refresh(); focusIn(w); };
+  const httpUrl = (raw) => {
+    let s = String(raw || '').trim().replace(/^webcals?:\/\//i, 'https://').replace(/^feed:\/\//i, 'https://');
+    if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
+    try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
+  };
+  // Ask Chrome for one more site, only when the person adds it. Must be called from a click or a submit.
+  function allowSite(url) {
+    if (!isExt || !chrome.permissions) return Promise.resolve(true);
+    return chrome.permissions.request({ origins: [`${new URL(url).origin}/*`] }).catch(() => false);
+  }
+  async function getText(url) {
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) throw new Error(`${res.status}`);
+    return res.text();
+  }
+  const ago = (t) => {
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    if (m < 1440) return `${Math.round(m / 60)} hr ago`;
+    const d = Math.round(m / 1440);
+    return d === 1 ? 'yesterday' : `${d} days ago`;
+  };
+
+  /* ---------- News headlines (RSS and Atom) ---------- */
+  const FEEDS = [
+    ['BBC News', 'https://feeds.bbci.co.uk/news/rss.xml'],
+    ['NPR', 'https://feeds.npr.org/1001/rss.xml'],
+    ['The Verge', 'https://www.theverge.com/rss/index.xml'],
+    ['Hacker News', 'https://hnrss.org/frontpage'],
+  ];
+  const plain = (s) => new DOMParser().parseFromString(String(s || ''), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+  async function readFeed(url) {
+    const doc = new DOMParser().parseFromString(await getText(url), 'text/xml');
+    if (doc.querySelector('parsererror')) throw new Error('not a feed');
+    const kid = (node, ...names) => [...node.children].find((c) => names.includes(c.localName));
+    const root = doc.querySelector('channel') || doc.documentElement;
+    const source = plain((kid(root, 'title') || {}).textContent) || hostOf(url);
+    const items = [...doc.querySelectorAll('item, entry')].slice(0, 20).map((it) => {
+      const links = [...it.children].filter((c) => c.localName === 'link');
+      const alt = links.find((l) => l.getAttribute('href') && (l.getAttribute('rel') || 'alternate') === 'alternate') || links.find((l) => l.getAttribute('href'));
+      const link = httpUrl(alt ? alt.getAttribute('href') : links[0] ? links[0].textContent : '');
+      const when = Date.parse((kid(it, 'pubDate', 'published', 'updated', 'date') || {}).textContent || '');
+      return { title: plain((kid(it, 'title') || {}).textContent), link, at: Number.isFinite(when) ? when : 0, source };
+    }).filter((x) => x.title && x.link);
+    if (!items.length) throw new Error('empty feed');
+    return items;
+  }
+  const newsAt = new Map();
+  T.news = {
+    name: 'News headlines', blurb: 'From feeds you choose', icon: I.news, sizes: ['s'], size: 's',
+    available: () => isExt,
+    init: () => ({ feeds: [] }),
+    render(w, body, ctx) {
+      const d = w.data;
+      if (!Array.isArray(d.feeds)) d.feeds = [];
+      if (adding.has(w.id)) {
+        const input = el('input', { type: 'text', placeholder: 'Feed address', 'aria-label': 'Feed address', maxlength: 300, autocomplete: 'off', spellcheck: 'false' });
+        const note = hint('Paste an RSS or Atom link. Chrome will ask to let Aurora read that site.');
+        body.append(head(w, 'Add a feed'), note, el('form', { class: 'w-add', onsubmit: (e) => {
+          e.preventDefault();
+          const url = httpUrl(input.value);
+          if (!url) { adding.delete(w.id); ctx.refresh(); return; }
+          allowSite(url).then((ok) => {
+            if (!ok) { note.textContent = 'Aurora needs your OK to read that site.'; return; }
+            if (!d.feeds.includes(url)) d.feeds.push(url);
+            adding.delete(w.id); ctx.save(); ctx.refresh();
+          });
+        } }, [icon(I.news, 14), input]));
+        return;
+      }
+      if (!d.feeds.length) {
+        body.append(head(w, 'News'), el('div', { class: 'w-center' }, [
+          hint('Choose feeds under ···, or start with:'),
+          el('button', { type: 'button', class: 'btn small', text: FEEDS[0][0], onclick: () => this.toggle(w, ctx, FEEDS[0][1]) }),
+        ]));
+        return;
+      }
+      const slotsFor = d.feeds.map((u) => use(`nw:${u}`, 15 * 60000, () => readFeed(u), 'news'));
+      const seen = new Set();
+      const items = slotsFor.flatMap((s) => s.v || []).sort((a, b) => b.at - a.at).filter((x) => !seen.has(x.link) && seen.add(x.link)).slice(0, 5);
+      if (!items.length) { body.append(head(w, 'News'), empty(slotsFor.every((s) => s.err) ? 'Could not read your feeds right now.' : 'Loading…')); return; }
+      const i = (newsAt.get(w.id) || 0) % items.length, it = items[i];
+      body.append(
+        head(w, 'News'),
+        el('a', { class: 'nw-title', href: it.link, target: '_blank', rel: 'noopener', text: it.title, title: it.title }),
+        el('div', { class: 'nw-meta', text: [it.source, it.at ? ago(it.at) : ''].filter(Boolean).join(' · ') }),
+        el('div', { class: 'nw-foot x-foot' }, [
+          el('span', { class: 'nw-dots', role: 'img', 'aria-label': `Story ${i + 1} of ${items.length}` }, items.map((_, k) => el('span', { class: k === i ? 'on' : '' }))),
+          items.length > 1 ? iconBtn('Next story', I.arrow, () => { newsAt.set(w.id, (i + 1) % items.length); ctx.refresh(); const b = document.querySelector(`.widget[data-id="${w.id}"] .nw-foot button`); if (b) b.focus(); }, 'nw-next', 13) : null,
+        ]),
+      );
+    },
+    toggle(w, ctx, url) {
+      const d = w.data, on = d.feeds.includes(url);
+      if (on) { d.feeds = d.feeds.filter((u) => u !== url); newsAt.delete(w.id); ctx.save(); ctx.refresh(); return; }
+      allowSite(url).then((ok) => { if (!ok) return; d.feeds.push(url); newsAt.delete(w.id); ctx.save(); ctx.refresh(); });
+    },
+    menu(w, ctx) {
+      const d = w.data, known = new Set(FEEDS.map((f) => f[1]));
+      return [
+        ...FEEDS.map(([label, url]) => ({ label, icon: d.feeds.includes(url) ? ICON.check : I.news, action: () => this.toggle(w, ctx, url) })),
+        'sep',
+        { label: 'Add your own feed', icon: ICON.plus, action: () => startAdding(w, ctx) },
+        ...d.feeds.filter((u) => !known.has(u)).map((u) => ({ label: `Remove ${hostOf(u)}`, icon: ICON.trash, action: () => this.toggle(w, ctx, u) })),
+      ];
+    },
+    tick: refill(5 * 60000),
+  };
+
+  /* ---------- Currency (European Central Bank rates, via Frankfurter) ---------- */
+  const FX = 'https://api.frankfurter.dev/v1';
+  async function fxLoad(base) {
+    const j = await getJson(`${FX}/${dayKey(addDays(new Date(), -9))}..?base=${encodeURIComponent(base)}`);
+    const days = Object.keys(j.rates || {}).sort();
+    if (!days.length) throw new Error('no rates');
+    return { date: days[days.length - 1], now: j.rates[days[days.length - 1]], was: days.length > 1 ? j.rates[days[days.length - 2]] : null };
+  }
+  const curNames = (() => { try { return new Intl.DisplayNames(undefined, { type: 'currency' }); } catch { return null; } })();
+  const curName = (c) => { try { return (curNames && curNames.of(c)) || c; } catch { return c; } };
+  const curHue = (c) => [...c].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  const coin = (c) => el('span', { class: 'fx-coin', 'aria-hidden': 'true', text: c, style: `--h:${curHue(c)}` });
+  const fxFmt = (v) => (!Number.isFinite(v) ? '–' : v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v >= 10 ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString(undefined, { maximumSignificantDigits: 4, minimumSignificantDigits: 4 }));
+  const FX_DEFAULT = ['USD', 'EUR', 'GBP', 'JPY', 'INR', 'CAD', 'AUD', 'CHF', 'CNY', 'MXN'];
+  T.currency = {
+    name: 'Currency', blurb: 'Exchange rates and a converter', icon: I.coins, sizes: ['s', 'w'], size: 's',
+    init: () => ({ from: 'USD', to: 'EUR', val: '100' }),
+    render(w, body, ctx) {
+      const d = w.data;
+      if (!/^[A-Z]{3}$/.test(d.from || '')) d.from = 'USD';
+      if (!/^[A-Z]{3}$/.test(d.to || '')) d.to = 'EUR';
+      const s = use(`fx:${d.from}`, 60 * 60000, () => fxLoad(d.from), 'currency');
+      const codes = s.v ? [...new Set([d.from, ...Object.keys(s.v.now)])].sort() : [...new Set([d.from, d.to, ...FX_DEFAULT])].sort();
+      const sel = (key, label) => el('select', {
+        class: 'fx-sel', 'aria-label': label,
+        onchange: (e) => { d[key] = e.target.value; if (d.from === d.to) d[key === 'from' ? 'to' : 'from'] = d.from === 'USD' ? 'EUR' : 'USD'; ctx.save(); ctx.refresh(); },
+      }, (w.size === 's' ? codes : [...codes].sort((x, y) => curName(x).localeCompare(curName(y)))).map((c) => el('option', { value: c, selected: d[key] === c, text: w.size === 's' ? `${c} · ${curName(c)}` : curName(c) })));
+      const swap = () => { [d.from, d.to] = [d.to, d.from]; ctx.save(); ctx.refresh(); };
+      const rate = s.v ? (d.to === d.from ? 1 : s.v.now[d.to]) : NaN;
+      if (w.size === 's') {
+        if (adding.has(w.id)) {
+          body.append(head(w, 'Currency'), el('label', { class: 'x-field' }, [el('span', { text: 'From' }), sel('from', 'From')]), el('label', { class: 'x-field fx-gap' }, [el('span', { text: 'To' }), sel('to', 'To')]),
+            el('div', { class: 'x-foot' }, el('button', { type: 'button', class: 'btn small', text: 'Done', onclick: () => { adding.delete(w.id); ctx.refresh(); } })));
+          return;
+        }
+        if (failed(w, body, 'Currency', s, 'The exchange rate')) return;
+        const was = s.v.was && s.v.was[d.to], chg = was ? ((rate - was) / was) * 100 : null;
+        body.append(
+          head(w, 'Currency'),
+          el('button', { type: 'button', class: 'fx-pair', title: 'Swap', 'aria-label': `${d.from} to ${d.to}. Swap`, onclick: swap }, [coin(d.from), icon(I.arrow, 13), coin(d.to)]),
+          el('div', { class: 'fx-lab', text: `1 ${d.from} =` }),
+          el('div', { class: 'fx-rate' }, [el('b', { text: fxFmt(rate) }), el('span', { text: d.to })]),
+          el('div', { class: 'fx-chg x-foot' }, chg === null || !Number.isFinite(chg) ? el('span', { text: `Rate from ${s.v.date}` }) : [
+            el('span', { class: chg >= 0 ? 'up' : 'down' }, [icon(chg >= 0 ? I.up : I.down, 10), el('span', { text: `${Math.abs(chg).toFixed(2)}%` })]),
+            el('span', { text: 'vs the day before' }),
+          ]),
+        );
+        return;
+      }
+      const out = el('output', { class: 'x-input fx-out', 'aria-label': 'You get' });
+      const input = el('input', { type: 'text', class: 'x-input fx-in', inputmode: 'decimal', autocomplete: 'off', maxlength: 20, value: d.val ?? '' });
+      const show = () => { const v = calc(input.value); out.textContent = v === null || !Number.isFinite(rate) ? '–' : fxFmt(v * rate); out.classList.toggle('long', out.textContent.length > 9); };
+      input.addEventListener('input', () => { d.val = input.value; ctx.save(); show(); });
+      show();
+      body.append(
+        head(w, 'Currency', meta(s.v ? `1 ${d.from} = ${fxFmt(rate)} ${d.to} · ${new Date(`${s.v.date}T12:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : s.err ? 'Rates unavailable' : 'Loading…')),
+        el('div', { class: 'fx-main' }, [
+          el('div', { class: 'fx-side' }, [el('label', { class: 'x-field' }, [el('span', { text: 'You have' }), input]), el('div', { class: 'fx-pick' }, [coin(d.from), sel('from', 'From')])]),
+          iconBtn('Swap currencies', I.swap, swap, 'primary mid'),
+          el('div', { class: 'fx-side' }, [el('div', { class: 'x-field' }, [el('span', { text: 'You get' }), out]), el('div', { class: 'fx-pick' }, [coin(d.to), sel('to', 'To')])]),
+        ]),
+      );
+    },
+    menu: (w, ctx) => [
+      { label: 'Swap', icon: I.swap, action: () => { [w.data.from, w.data.to] = [w.data.to, w.data.from]; ctx.save(); ctx.refresh(); } },
+      ...(w.size === 's' ? [{ label: 'Change currencies', icon: I.coins, action: () => startAdding(w, ctx) }] : []),
+    ],
+    tick: refill(30 * 60000),
+  };
+
+  /* ---------- Calendar agenda (from a private iCal link) ---------- */
+  const tzFmt = new Map();
+  function tzOffset(tz, t) {
+    let f = tzFmt.get(tz);
+    if (f === undefined) {
+      try { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); } catch { f = null; }
+      tzFmt.set(tz, f);
+    }
+    if (!f) return null;
+    const p = {};
+    for (const x of f.formatToParts(new Date(t))) p[x.type] = +x.value;
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - Math.floor(t / 1000) * 1000;
+  }
+  // "Wall clock" time (a UTC timestamp used as a plain calendar value) to a real instant.
+  function wallToTime(wall, zone) {
+    if (zone === 'UTC') return wall;
+    const x = new Date(wall);
+    const local = () => new Date(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate(), x.getUTCHours(), x.getUTCMinutes(), x.getUTCSeconds()).getTime();
+    if (!zone) return local();
+    const o1 = tzOffset(zone, wall);
+    if (o1 === null) return local();
+    const o2 = tzOffset(zone, wall - o1);
+    return wall - (o2 === null ? o1 : o2);
+  }
+  function icsDate(value, params) {
+    const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec((value || '').trim());
+    if (!m) return null;
+    const allDay = !m[4];
+    return { wall: Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)), zone: allDay ? '' : m[7] ? 'UTC' : (params.TZID || ''), allDay };
+  }
+  const icsText = (s) => String(s || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+  const ICS_DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const DAY = 864e5;
+  // Start times (as wall clock values) of a repeating event, in order.
+  function* repeats(start, rule) {
+    const r = {};
+    for (const part of rule.split(';')) { const [k, v] = part.split('='); if (k && v) r[k.toUpperCase()] = v.toUpperCase(); }
+    const step = Math.max(1, parseInt(r.INTERVAL, 10) || 1);
+    const s = new Date(start), tod = start % DAY, day0 = start - tod;
+    const byday = (r.BYDAY || '').split(',').filter(Boolean).map((x) => { const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(x); return m ? { n: m[1] ? +m[1] : 0, d: ICS_DAYS.indexOf(m[2]) } : null; }).filter((x) => x && x.d >= 0);
+    const dim = (y, mo) => new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    if (r.FREQ === 'DAILY') {
+      for (let k = 0; k < 6000; k += 1) { const t = day0 + k * step * DAY; if (!byday.length || byday.some((b) => b.d === new Date(t).getUTCDay())) yield t + tod; }
+    } else if (r.FREQ === 'WEEKLY') {
+      const days = (byday.length ? byday.map((b) => b.d) : [s.getUTCDay()]).map((x) => (x + 6) % 7).sort((a, b) => a - b);
+      const mon = day0 - ((s.getUTCDay() + 6) % 7) * DAY;
+      for (let k = 0; k < 1500; k += 1) for (const x of days) { const t = mon + (k * step * 7 + x) * DAY; if (t >= day0) yield t + tod; }
+    } else if (r.FREQ === 'MONTHLY') {
+      const pos = parseInt(r.BYSETPOS, 10) || 0;
+      const mdays = (r.BYMONTHDAY || '').split(',').map((x) => parseInt(x, 10)).filter(Boolean);
+      for (let k = 0; k < 600; k += 1) {
+        const first = new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth() + k * step, 1)), y = first.getUTCFullYear(), mo = first.getUTCMonth(), n = dim(y, mo);
+        let picks = [];
+        if (byday.length) {
+          for (const b of byday) {
+            const hits = []; for (let dd = 1; dd <= n; dd += 1) if (new Date(Date.UTC(y, mo, dd)).getUTCDay() === b.d) hits.push(dd);
+            if (b.n) { const h = b.n > 0 ? hits[b.n - 1] : hits[hits.length + b.n]; if (h) picks.push(h); } else picks.push(...hits);
+          }
+          picks.sort((a, b) => a - b);
+          if (pos) { const h = pos > 0 ? picks[pos - 1] : picks[picks.length + pos]; picks = h ? [h] : []; }
+        } else if (mdays.length) picks = mdays.map((x) => (x > 0 ? x : n + 1 + x)).filter((x) => x >= 1 && x <= n).sort((a, b) => a - b);
+        else if (s.getUTCDate() <= n) picks = [s.getUTCDate()];
+        for (const dd of picks) { const t = Date.UTC(y, mo, dd); if (t >= day0) yield t + tod; }
+      }
+    } else if (r.FREQ === 'YEARLY') {
+      for (let k = 0; k < 200; k += 1) { const y = s.getUTCFullYear() + k * step; if (s.getUTCDate() <= dim(y, s.getUTCMonth())) yield Date.UTC(y, s.getUTCMonth(), s.getUTCDate()) + tod; }
+    }
+  }
+  const MEET = /https:\/\/(?:meet\.google\.com|[\w.-]*zoom\.us|teams\.microsoft\.com|teams\.live\.com|[\w.-]*webex\.com)\/[^\s<>"\\]+/i;
+  function parseIcs(text, from, to) {
+    const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+    const raw = [];
+    let cur = null, depth = 0;
+    for (const line of lines) {
+      if (line === 'BEGIN:VEVENT') { cur = { ex: [] }; depth = 0; continue; }
+      if (!cur) continue;
+      if (line === 'END:VEVENT') { raw.push(cur); cur = null; continue; }
+      if (line.startsWith('BEGIN:')) { depth += 1; continue; }
+      if (line.startsWith('END:')) { depth -= 1; continue; }
+      if (depth) continue; // alarms and the like
+      const c = line.indexOf(':');
+      if (c < 0) continue;
+      const [name, ...ps] = line.slice(0, c).split(';');
+      const params = {};
+      for (const p of ps) { const q = p.indexOf('='); if (q > 0) params[p.slice(0, q).toUpperCase()] = p.slice(q + 1).replace(/^"|"$/g, ''); }
+      const value = line.slice(c + 1), key = name.toUpperCase();
+      if (key === 'EXDATE') { for (const v of value.split(',')) { const x = icsDate(v, params); if (x) cur.ex.push(wallToTime(x.wall, x.zone)); } } else if (!(key in cur)) cur[key] = { value, params };
+    }
+    const moved = new Map();
+    for (const e of raw) {
+      if (!e['RECURRENCE-ID'] || !e.UID) continue;
+      const x = icsDate(e['RECURRENCE-ID'].value, e['RECURRENCE-ID'].params);
+      if (x) { if (!moved.has(e.UID.value)) moved.set(e.UID.value, new Set()); moved.get(e.UID.value).add(wallToTime(x.wall, x.zone)); }
+    }
+    const out = [];
+    for (const e of raw) {
+      if (!e.DTSTART || (e.STATUS && /CANCELLED/i.test(e.STATUS.value))) continue;
+      const st = icsDate(e.DTSTART.value, e.DTSTART.params);
+      if (!st) continue;
+      const en = e.DTEND && icsDate(e.DTEND.value, e.DTEND.params);
+      let len = en ? en.wall - st.wall : st.allDay ? DAY : 0;
+      const du = !en && e.DURATION && /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(e.DURATION.value.trim());
+      if (du) len = (((+du[1] || 0) * 7 + (+du[2] || 0)) * 24 + (+du[3] || 0)) * 3600000 + (+du[4] || 0) * 60000 + (+du[5] || 0) * 1000;
+      const desc = e.DESCRIPTION ? e.DESCRIPTION.value : '', loc = icsText(e.LOCATION && e.LOCATION.value);
+      const conf = e['X-GOOGLE-CONFERENCE'] ? httpUrl(e['X-GOOGLE-CONFERENCE'].value) : '';
+      const link = conf || (MEET.exec(`${loc} ${desc}`) || [''])[0];
+      const base = { title: icsText(e.SUMMARY && e.SUMMARY.value) || 'Busy', loc: /^https?:\/\//i.test(loc) ? '' : loc, link, allDay: st.allDay };
+      const add = (wall) => {
+        const s = wallToTime(wall, st.zone), en2 = wallToTime(wall + len, st.zone);
+        if (en2 > from && s < to) out.push({ ...base, s, e: en2 });
+        return s;
+      };
+      if (!e.RRULE || e['RECURRENCE-ID']) { add(st.wall); continue; }
+      const rule = e.RRULE.value, count = parseInt((/COUNT=(\d+)/i.exec(rule) || [])[1], 10) || Infinity;
+      const um = /UNTIL=([0-9TZ]+)/i.exec(rule), ud = um && icsDate(um[1], {});
+      const until = ud ? (ud.allDay ? ud.wall + DAY + 13 * 3600000 : wallToTime(ud.wall, ud.zone)) : Infinity;
+      const skip = new Set([...e.ex, ...(moved.get(e.UID && e.UID.value) || [])]);
+      let n = 0;
+      for (const wall of repeats(st.wall, rule)) {
+        n += 1;
+        if (n > count || wall - DAY > to) break;
+        if (wall + len + DAY < from) continue;
+        const s = wallToTime(wall, st.zone);
+        if (s > until) break;
+        if (!skip.has(s)) add(wall);
+      }
+    }
+    return out.sort((a, b) => a.s - b.s).slice(0, 60);
+  }
+  async function agendaLoad(url) {
+    const text = await getText(url);
+    if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('not a calendar');
+    const now = Date.now();
+    return parseIcs(text, now - DAY, now + 14 * DAY);
+  }
+  A.parseIcs = parseIcs;
+  T.agenda = {
+    name: 'Calendar agenda', blurb: 'Your next event', icon: I.agenda, sizes: ['s'], size: 's', focusOnAdd: true,
+    available: () => isExt,
+    init: () => ({ url: '' }),
+    render(w, body, ctx) {
+      const d = w.data;
+      if (!d.url || adding.has(w.id)) {
+        const input = el('input', { type: 'text', placeholder: 'iCal link', 'aria-label': 'Private iCal link', maxlength: 600, autocomplete: 'off', spellcheck: 'false' });
+        const note = hint('Paste your calendar\'s private iCal link.');
+        body.append(head(w, 'Calendar'), note,
+          el('a', { class: 'ag-help', href: 'https://support.google.com/calendar/answer/37648', target: '_blank', rel: 'noopener', text: 'Where to find it' }),
+          el('form', { class: 'w-add', onsubmit: (e) => {
+            e.preventDefault();
+            const url = httpUrl(input.value);
+            if (!url) { if (d.url) { adding.delete(w.id); ctx.refresh(); } return; }
+            allowSite(url).then((ok) => {
+              if (!ok) { note.textContent = 'Aurora needs your OK to read that site.'; return; }
+              d.url = url; adding.delete(w.id); slots.delete(`ag:${w.id}`);
+              if (api.storage) api.storage.local.remove(`wc:ag:${w.id}`);
+              ctx.save(); ctx.refresh();
+            });
+          } }, [icon(I.agenda, 14), input]));
+        return;
+      }
+      const s = use(`ag:${w.id}`, 10 * 60000, () => agendaLoad(d.url), 'agenda');
+      if (!s.v) { body.append(head(w, 'Calendar'), empty(s.err ? 'Could not read your calendar. Check the link under ···' : 'Loading…')); return; }
+      const now = Date.now(), today = new Date(); today.setHours(0, 0, 0, 0);
+      const dayOf = (t) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return Math.round((x - today) / DAY); };
+      const timed = s.v.filter((x) => !x.allDay && x.e > now);
+      const allDay = s.v.filter((x) => x.allDay && x.e > now && x.s <= now);
+      const ev = timed[0] && (dayOf(timed[0].s) <= 0 || !allDay.length) ? timed[0] : allDay[0] || timed[0] || s.v.find((x) => x.allDay && x.s > now);
+      if (!ev) { body.append(head(w, 'Next up'), el('div', { class: 'w-center' }, hint('Nothing in the next two weeks.'))); return; }
+      const mins = Math.round((ev.s - now) / 60000), dd = dayOf(ev.s);
+      const dayName = (n, t) => (n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Date(t).toLocaleDateString([], { weekday: 'long' }));
+      const when = ev.allDay ? (dd <= 0 ? 'Today' : dayName(dd, ev.s)) : mins <= 0 ? 'Now' : mins < 60 ? `in ${mins} min` : dd === 0 ? `in ${Math.round(mins / 60)} hr` : dayName(dd, ev.s);
+      const sameDay = dayOf(ev.e - 1) === dd;
+      const span = ev.allDay ? 'All day' : sameDay ? `${fmtTime(new Date(ev.s))} – ${fmtTime(new Date(ev.e))}` : `${fmtTime(new Date(ev.s))} →`;
+      const next = timed.find((x) => x !== ev && x.s >= (ev.allDay ? now : ev.s) && dayOf(x.s) === Math.max(dd, 0));
+      body.append(
+        head(w, mins <= 0 && !ev.allDay ? 'Now' : 'Next up', meta(when === 'Now' ? `until ${fmtTime(new Date(ev.e))}` : when)),
+        el('span', { class: 'ag-bar', 'aria-hidden': 'true' }),
+        el('div', { class: 'ag-title', text: ev.title, title: ev.title }),
+        el('div', { class: 'ag-time', text: span }),
+        ev.link ? el('a', { class: 'ag-where link', href: ev.link, target: '_blank', rel: 'noopener' }, [icon(I.video, 12), el('span', { text: 'Join call' })])
+          : ev.loc ? el('div', { class: 'ag-where', title: ev.loc }, [icon(ICON.pin, 12), el('span', { text: ev.loc })]) : null,
+        el('div', { class: 'ag-then x-foot', text: next ? `Then ${next.title} at ${fmtTime(new Date(next.s))}` : dd <= 0 ? 'Nothing else today' : '' }),
+      );
+    },
+    menu: (w, ctx) => (w.data.url ? [
+      { label: 'Refresh', icon: ICON.reset, action: () => { const s = slots.get(`ag:${w.id}`); if (s) { s.tried = 1; s.at = 0; } if (api.storage) api.storage.local.remove(`wc:ag:${w.id}`).then(() => { slots.delete(`ag:${w.id}`); ctx.refresh(); }); } },
+      { label: 'Change calendar link', icon: ICON.pencil, action: () => startAdding(w, ctx) },
+    ] : []),
+    tick: refill(60000),
+  };
 })();
