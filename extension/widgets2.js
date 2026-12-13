@@ -512,23 +512,23 @@
   ];
   const dayOfYear = (d = new Date()) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(d.getFullYear(), 0, 0)) / 864e5);
   T.quote = {
-    name: 'Quote or word', blurb: 'A new one each day', icon: I.quote, sizes: ['s', 'w', 't'], size: 's',
+    name: 'Quote and word', blurb: 'A new pair each day', icon: I.quote, sizes: ['s', 'w', 't'], size: 's',
     render(w, body) {
       const n = dayOfYear() + new Date().getFullYear();
-      if (w.size === 'w') {
-        const [text, who] = QUOTES[n % QUOTES.length];
-        body.append(head(w, 'Quote of the day'), el('blockquote', { class: `qt-quote${text.length > 60 ? ' long' : ''}`, text: `“${text}”` }), el('div', { class: 'x-row' }, [
-          el('span', { class: 'qt-who', text: who }),
-          el('button', { type: 'button', class: 'btn small ghost', text: 'Copy', onclick: () => navigator.clipboard.writeText(`“${text}” ${who}`).then(() => A.toast('Quote copied.'), () => A.toast('Could not copy.')) }),
-        ]));
-        return;
-      }
+      const title = (t) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text: t })]);
+      const [text, who] = QUOTES[n % QUOTES.length];
+      const quotePage = [title('Quote of the day'), el('blockquote', { class: `qt-quote${text.length > 60 ? ' long' : ''}`, text: `“${text}”` }), el('div', { class: 'x-row' }, [
+        el('span', { class: 'qt-who', text: who }),
+        w.size === 's' ? null : el('button', { type: 'button', class: 'btn small ghost', text: 'Copy', onclick: () => navigator.clipboard.writeText(`“${text}” ${who}`).then(() => A.toast('Quote copied.'), () => A.toast('Could not copy.')) }),
+      ])];
       const [word, say, kind, def, eg] = WORDS[n % WORDS.length];
-      body.append(head(w, 'Word of the day'), el('div', { class: `qt-word${word.length > 10 ? ' long' : ''}`, text: word }));
-      if (w.size === 's') { body.append(el('div', { class: 'qt-kind', text: kind }), el('div', { class: 'qt-def', text: def })); return; }
-      body.append(el('div', { class: 'qt-kind', text: `${say} · ${kind}` }), el('div', { class: 'qt-def', text: def }), el('div', { class: 'qt-eg', text: `“${eg}”` }), el('div', { class: 'x-sub x-foot', text: 'New word tomorrow' }));
+      const wordPage = [title('Word of the day'), el('div', { class: `qt-word${word.length > 10 ? ' long' : ''}`, text: word })];
+      if (w.size === 't') wordPage.push(el('div', { class: 'qt-kind', text: `${say} · ${kind}` }), el('div', { class: 'qt-def', text: def }), el('div', { class: 'qt-eg', text: `“${eg}”` }));
+      else wordPage.push(el('div', { class: 'qt-kind', text: w.size === 'w' ? `${say} · ${kind}` : kind }), el('div', { class: 'qt-def', text: def }));
+      // Flips between the word and the quote; wide starts on the quote.
+      body.append(...flipDeck(w, w.size === 'w' ? [quotePage, wordPage] : [wordPage, quotePage], 'whole'));
     },
-    tick(w, node) { const k = dayKey(); if (node.dataset.day && node.dataset.day !== k) A.fillWidget(w); node.dataset.day = k; },
+    tick(w, node) { const k = dayKey(); if (node.dataset.day && node.dataset.day !== k) A.fillWidget(w); node.dataset.day = k; flipTick(w, node); },
   };
 
   /* ---------- Calculator and converter ---------- */

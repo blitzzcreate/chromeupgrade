@@ -76,7 +76,7 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   button on a widget to resize it (small, tall, wide, large), rename it, or remove it (with undo).
 - **More widgets**: Recently visited (your last dozen sites, four at a time, flipping every 4 seconds), Open tabs (count, by site, close duplicates), Read later
   (Chrome's reading list), Habits (one habit, a week of three, or a month; small and large flip through your habits every 4 seconds), Water and breaks,
-  Word or quote of the day, Calculator and unit converter, Year progress, Sunrise and sunset,
+  Word and quote of the day (flips between the two), Calculator and unit converter, Year progress, Sunrise and sunset,
   Air quality, Moon phase, Hourly forecast, Now playing (play, pause and skip for a Spotify,
   YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance; flips through your symbols every 4 seconds, one at a time when small, three when wide) and Sports scores
   (ESPN; flips through the top six games every 4 seconds, one at a time when small, three when wide), News headlines (RSS or Atom feeds you choose; flips through the five newest stories every 4 seconds), Currency (rates and a converter) and
