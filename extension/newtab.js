@@ -1404,12 +1404,14 @@
     const items = [];
     const sizes = ['s', 't', 'w', 'l'].filter((sz) => w.data.items.every((c) => A.types[c.type] && A.types[c.type].sizes.includes(sz)));
     if (sizes.length > 1) items.push({ label: 'Size', choices: sizes.map((sz) => [sz, SIZES[sz][2]]), get: () => w.size, set: (v) => resizeWidget(w, v) });
+    items.push({ label: 'Rotate', choices: [['on', 'Auto'], ['off', 'Off']], get: () => (w.data.auto === false ? 'off' : 'on'), set: (v) => { w.data.auto = v === 'on'; save(); } });
     items.push(...(type.menu ? type.menu(child, ctxFor(child)) : []));
     if (type.renamable) items.push({ label: 'Rename', icon: ICON.pencil, action: () => renameWidget(child) });
     items.push('sep', { label: `Take ${child.data.title || type.name} out of the stack`, icon: ICON.open, action: () => takeOut(w, child) });
     items.push({ label: 'Remove stack', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
     openMenu(anchor, items);
   }
+  const STACK_ROTATE = 7000;
   A.types.stack = {
     name: 'Stack', blurb: 'Widgets stacked in one spot', icon: ICON.more, sizes: ['s', 't', 'w', 'l'], size: 's',
     available: () => false, // made by dragging one widget onto another
@@ -1434,19 +1436,40 @@
         }
         return slide;
       });
-      const go = (i, focusDot) => {
-        d.cur = (i + d.items.length) % d.items.length;
-        slides.forEach((sl, j) => { sl.style.setProperty('--off', j - d.cur); sl.inert = j !== d.cur; sl.setAttribute('aria-hidden', String(j !== d.cur)); });
-        dots.forEach((b, j) => { b.classList.toggle('on', j === d.cur); b.setAttribute('aria-current', String(j === d.cur)); });
-        node.setAttribute('aria-label', `Stack: ${A.types[d.items[d.cur].type].name}`);
-        ctx.save();
-        if (focusDot) dots[d.cur].focus();
+      // Move a slide; without animation when it has to jump to the other end.
+      const place = (sl, off, animate) => {
+        if (animate) { sl.style.setProperty('--off', off); return; }
+        sl.style.transition = 'none';
+        sl.style.setProperty('--off', off);
+        void sl.offsetHeight;
+        sl.style.transition = '';
       };
+      // dir 1 moves down the stack, -1 up. Going past the end loops round in the same direction.
+      const go = (i, { focusDot = false, dir = 0, auto = false } = {}) => {
+        const n = d.items.length, prev = d.cur;
+        d.cur = (i + n) % n;
+        const next = d.cur;
+        if (dir && n > 1 && next !== prev && (dir > 0 ? next < prev : next > prev)) {
+          slides.forEach((sl, j) => { if (j !== prev && j !== next) place(sl, j - next, false); });
+          place(slides[next], dir, false);
+          place(slides[next], 0, true);
+          place(slides[prev], -dir, true);
+          setTimeout(() => { if (d.cur === next) place(slides[prev], prev - next, false); }, 450);
+        } else slides.forEach((sl, j) => place(sl, j - next, true));
+        slides.forEach((sl, j) => { sl.inert = j !== next; sl.setAttribute('aria-hidden', String(j !== next)); });
+        dots.forEach((b, j) => { b.classList.toggle('on', j === next); b.setAttribute('aria-current', String(j === next)); });
+        node.setAttribute('aria-label', `Stack: ${A.types[d.items[next].type].name}`);
+        node.dataset.moved = String(Date.now());
+        if (!auto) ctx.save();
+        if (focusDot) dots[next].focus();
+      };
+      node.stackGo = go;
+      node.dataset.moved = String(Date.now());
       const dots = d.items.map((c, i) => el('button', {
         type: 'button', class: `st-dot${i === d.cur ? ' on' : ''}`, 'aria-label': `Show ${c.data.title || A.types[c.type].name}`, 'aria-current': String(i === d.cur),
         onclick: () => go(i), onkeydown: (e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); go(d.cur + 1, true); }
-          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); go(d.cur - 1, true); }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); go(d.cur + 1, { focusDot: true, dir: 1 }); }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); go(d.cur - 1, { focusDot: true, dir: -1 }); }
         },
       }));
       let last = 0;
@@ -1458,12 +1481,20 @@
         const now = Date.now();
         if (now - last < 450) return;
         last = now;
-        go(d.cur + (e.deltaY > 0 ? 1 : -1));
+        const dir = e.deltaY > 0 ? 1 : -1;
+        go(d.cur + dir, { dir });
       }, { passive: false });
       body.append(view, el('div', { class: 'st-dots', role: 'group', 'aria-label': 'Widgets in this stack' }, dots));
       node.setAttribute('aria-label', `Stack: ${A.types[d.items[d.cur].type].name}`);
     },
     tick(w, node) {
+      // Rotate on its own every few seconds, but hold still while you're using it.
+      const d = w.data;
+      if (node.stackGo && d.auto !== false && (d.items || []).length > 1 && !reduceMotion.matches && !document.hidden
+        && !node.matches(':hover') && !node.contains(document.activeElement) && !node.classList.contains('dragging')
+        && !(pop.anchor && node.contains(pop.anchor)) && Date.now() - Number(node.dataset.moved || 0) >= STACK_ROTATE) {
+        node.stackGo(d.cur + 1, { dir: 1, auto: true });
+      }
       for (const c of w.data.items || []) {
         const t = A.types[c.type];
         const slide = node.querySelector(`.w-slide[data-id="${c.id}"]`);
