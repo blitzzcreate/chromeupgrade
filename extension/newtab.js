@@ -1411,7 +1411,7 @@
     items.push({ label: 'Remove stack', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
     openMenu(anchor, items);
   }
-  const STACK_ROTATE = 5000;
+  const STACK_ROTATE = 3000;
   A.types.stack = {
     name: 'Stack', blurb: 'Widgets stacked in one spot', icon: ICON.more, sizes: ['s', 't', 'w', 'l'], size: 's',
     available: () => false, // made by dragging one widget onto another
