@@ -66,7 +66,7 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda) ---------- */
+  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda, Habits) ---------- */
   const flipPage = new Map(), FLIP_EVERY = 4000;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
@@ -273,7 +273,12 @@
     render(w, body, ctx) {
       const d = w.data;
       d.habits = d.habits || [];
-      const toggle = (h, key) => { if (h.done[key]) delete h.done[key]; else h.done[key] = 1; ctx.save(); ctx.refresh(); };
+      const toggle = (h, key) => {
+        if (h.done[key]) delete h.done[key]; else h.done[key] = 1;
+        const n = body.closest('[data-id]');
+        if (n) n.dataset.flip = Date.now(); // give the next flip a full 4 seconds after a tap
+        ctx.save(); ctx.refresh();
+      };
       const today = dayKey();
       const week = (h, labels) => el('div', { class: 'hb-week' }, DOW.map((l, i) => {
         const day = addDays(monday(), i), key = dayKey(day), future = key > today;
@@ -297,6 +302,7 @@
             if (!name) return;
             d.habits.push({ id: uid(), name, done: {} });
             d.sel = d.habits.length - 1;
+            flipPage.set(w.id, d.sel);
             adding.delete(w.id);
             ctx.save();
             ctx.refresh();
@@ -305,9 +311,11 @@
         if (d.habits.length) body.append(el('button', { type: 'button', class: 'w-link', text: 'Cancel', onclick: () => { adding.delete(w.id); ctx.refresh(); } }));
         return;
       }
-      const h = d.habits[Math.min(d.sel || 0, d.habits.length - 1)];
+      // Small and large flip through your habits, one at a time.
+      if (!flipPage.has(w.id)) flipPage.set(w.id, Math.min(d.sel || 0, d.habits.length - 1));
+      const many = (pageFor) => (d.habits.length > 1 ? flipDeck(w, d.habits.map(pageFor)) : pageFor(d.habits[0]));
       if (w.size === 's') {
-        body.append(head(w, 'Habit'), el('div', { class: 'hb-name', text: h.name }), streakNode(streak(h), true), el('div', { class: 'x-foot' }, week(h, true)));
+        body.append(head(w, 'Habit'), ...many((h) => [el('div', { class: 'hb-name', text: h.name }), streakNode(streak(h), true), el('div', { class: 'x-foot' }, week(h, true))]));
         return;
       }
       if (w.size === 'w') {
@@ -318,36 +326,39 @@
       }
       const now = new Date(), y = now.getFullYear(), m = now.getMonth();
       const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
-      const grid = el('div', { class: 'hb-month' });
-      for (let i = 0; i < lead; i += 1) grid.append(el('span'));
-      let inMonth = 0;
-      for (let n = 1; n <= days; n += 1) {
-        const day = new Date(y, m, n), key = dayKey(day);
-        if (h.done[key]) inMonth += 1;
-        grid.append(el('button', {
-          type: 'button', class: `hb-cell${h.done[key] ? ' on' : ''}${key === today ? ' today' : ''}`, disabled: key > today, text: String(n),
-          'aria-pressed': String(!!h.done[key]), 'aria-label': `${h.name}, ${day.toLocaleDateString([], { month: 'long', day: 'numeric' })}`,
-          onclick: () => toggle(h, key),
-        }));
-      }
-      body.append(
-        head(w, 'Habit', meta(now.toLocaleDateString([], { month: 'long' }))),
-        el('div', { class: 'x-row hb-top' }, [
-          el('div', { class: 'hb-name big', text: h.name }),
-          el('button', { type: 'button', class: `btn small${h.done[today] ? ' ghost' : ''}`, text: h.done[today] ? 'Done today' : 'Mark today', 'aria-pressed': String(!!h.done[today]), onclick: () => toggle(h, today) }),
-        ]),
-        grid,
-        el('div', { class: 'x-stats x-foot' }, [[streak(h), 'day streak'], [inMonth, 'days this month'], [`${Math.round((inMonth / now.getDate()) * 100)}%`, 'of days so far']]
-          .map(([a, b]) => el('div', {}, [el('b', { text: String(a) }), el('span', { text: b })]))),
-      );
+      const monthPage = (h) => {
+        const grid = el('div', { class: 'hb-month' });
+        for (let i = 0; i < lead; i += 1) grid.append(el('span'));
+        let inMonth = 0;
+        for (let n = 1; n <= days; n += 1) {
+          const day = new Date(y, m, n), key = dayKey(day);
+          if (h.done[key]) inMonth += 1;
+          grid.append(el('button', {
+            type: 'button', class: `hb-cell${h.done[key] ? ' on' : ''}${key === today ? ' today' : ''}`, disabled: key > today, text: String(n),
+            'aria-pressed': String(!!h.done[key]), 'aria-label': `${h.name}, ${day.toLocaleDateString([], { month: 'long', day: 'numeric' })}`,
+            onclick: () => toggle(h, key),
+          }));
+        }
+        return [
+          el('div', { class: 'x-row hb-top' }, [
+            el('div', { class: 'hb-name big', text: h.name }),
+            el('button', { type: 'button', class: `btn small${h.done[today] ? ' ghost' : ''}`, text: h.done[today] ? 'Done today' : 'Mark today', 'aria-pressed': String(!!h.done[today]), onclick: () => toggle(h, today) }),
+          ]),
+          grid,
+          el('div', { class: 'x-stats x-foot' }, [[streak(h), 'day streak'], [inMonth, 'days this month'], [`${Math.round((inMonth / now.getDate()) * 100)}%`, 'of days so far']]
+            .map(([a, b]) => el('div', {}, [el('b', { text: String(a) }), el('span', { text: b })]))),
+        ];
+      };
+      body.append(head(w, 'Habit', meta(now.toLocaleDateString([], { month: 'long' }))), ...many(monthPage));
     },
     menu: (w, ctx) => {
       const d = w.data, items = [];
-      if (d.habits.length > 1 && w.size !== 'w') items.push({ label: 'Show', choices: d.habits.slice(0, 3).map((h, i) => [i, h.name.slice(0, 10)]), get: () => d.sel || 0, set: (v) => { d.sel = v; ctx.save(); ctx.refresh(); } });
+      if (d.habits.length > 1 && w.size !== 'w') items.push({ label: 'Show', choices: d.habits.slice(0, 3).map((h, i) => [i, h.name.slice(0, 10)]), get: () => (flipPage.has(w.id) ? flipPage.get(w.id) : d.sel || 0), set: (v) => { d.sel = v; flipPage.set(w.id, v); const n = document.querySelector(`[data-id="${w.id}"]`); if (n) n.dataset.flip = Date.now(); ctx.save(); ctx.refresh(); } });
       if (d.habits.length < 3) items.push({ label: 'Add a habit', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } });
-      for (const h of d.habits) items.push({ label: `Remove “${h.name}”`, icon: ICON.trash, action: () => { d.habits = d.habits.filter((x) => x !== h); d.sel = 0; ctx.save(); ctx.refresh(); } });
+      for (const h of d.habits) items.push({ label: `Remove “${h.name}”`, icon: ICON.trash, action: () => { d.habits = d.habits.filter((x) => x !== h); d.sel = 0; flipPage.delete(w.id); ctx.save(); ctx.refresh(); } });
       return items;
     },
+    tick: flipTick,
   };
 
   /* ---------- Water and breaks ---------- */
