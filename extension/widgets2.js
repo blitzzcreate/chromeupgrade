@@ -66,7 +66,7 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda, Habits) ---------- */
+  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda, Habits, Recently visited) ---------- */
   const flipPage = new Map(), FLIP_EVERY = 4000;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
@@ -164,19 +164,25 @@
       api.history.search({ text: '', maxResults: 60, startTime: Date.now() - 7 * 864e5 }).then((items) => {
         const seen = new Set();
         this.sites = items.filter((i) => /^https?:/.test(i.url)).map((i) => ({ url: i.url, title: i.title || hostOf(i.url) }))
-          .filter((i) => !seen.has(hostOf(i.url) + i.title) && seen.add(hostOf(i.url) + i.title)).slice(0, 4);
+          .filter((i) => !seen.has(hostOf(i.url) + i.title) && seen.add(hostOf(i.url) + i.title)).slice(0, RC_PER * 3);
       }).catch(() => { this.sites = []; }).finally(() => { this.loading = false; A.refreshType('recent'); });
     },
     render(w, body) {
       body.append(head(w, 'Recent'));
       if (!this.sites) { this.load(); body.append(empty('Loading…')); return; }
       if (!this.sites.length) { body.append(empty('Sites you visit will show up here.')); return; }
-      body.append(el('div', { class: 'rc-list' }, this.sites.map((s) => el('a', { class: 'rc-item', href: s.url, title: s.title }, [
+      // Flips through your last dozen sites, a few at a time.
+      const row = (s) => el('a', { class: 'rc-item', href: s.url, title: s.title }, [
         el('img', { src: api.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(s.url)}&size=32`), alt: '', width: 20, height: 20 }),
         el('span', { text: s.title }),
-      ]))));
+      ]);
+      const pages = [];
+      for (let i = 0; i < this.sites.length; i += RC_PER) pages.push([el('div', { class: 'rc-list' }, this.sites.slice(i, i + RC_PER).map(row))]);
+      body.append(...flipDeck(w, pages));
     },
+    tick: flipTick,
   };
+  const RC_PER = 4;
 
   /* ---------- Open tabs ---------- */
   T.tabs = {
