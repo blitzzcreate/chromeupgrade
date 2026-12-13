@@ -921,3 +921,12 @@ body.dock-shelf .dock-sep { height: calc(var(--tile) * .75); margin: 0 2px 4px; 
 .mn-phases { grid-template-columns: repeat(4, 1fr); }
 .mn-phases .mn-day { gap: 4px; }
 .mn-phases b { font-size: 12px; font-weight: 600; color: #fff; margin-top: 3px; }
+.aq-parts { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 5px; margin-bottom: 8px; }
+.aq-part .x-bar { height: 4px; }
+.aq-part { display: grid; grid-template-columns: 46px 1fr; align-items: center; column-gap: 8px; row-gap: 3px; font-size: 12px; color: var(--muted); }
+.aq-part b { justify-self: end; font-size: 14px; font-weight: 500; color: #fff; }
+.aq-part > :last-child { grid-column: 1 / -1; }
+.aq-part.high b { color: #fb923c; }
+.aq-bars { flex: 1; display: flex; align-items: flex-end; gap: 3px; min-height: 0; margin-top: 6px; }
+.aq-bars span { flex: 1; border-radius: 3px 3px 1px 1px; opacity: .9; }
+.aq-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin: 3px 0 4px; }

@@ -823,23 +823,50 @@
     render(w, body) {
       if (needsPlace(w, body, 'Air quality')) return;
       const { lat, lon } = A.weather.loc;
-      const slot = use(`air:${lat.toFixed(2)},${lon.toFixed(2)}`, 30 * 60000, async () => {
-        const j = await getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=us_aqi`);
-        if (typeof j.current.us_aqi !== 'number') throw new Error('no reading');
-        return { aqi: Math.round(j.current.us_aqi) };
+      const slot = use(`air2:${lat.toFixed(2)},${lon.toFixed(2)}`, 30 * 60000, async () => {
+        const j = await getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide&hourly=us_aqi&forecast_hours=12&timezone=auto&timeformat=unixtime`);
+        const c = j.current || {};
+        if (typeof c.us_aqi !== 'number') throw new Error('no reading');
+        const h = j.hourly || {};
+        return {
+          aqi: Math.round(c.us_aqi),
+          parts: [['PM2.5', c.pm2_5, 15], ['PM10', c.pm10, 45], ['Ozone', c.ozone, 100], ['NO₂', c.nitrogen_dioxide, 25]].filter((x) => typeof x[1] === 'number'),
+          hours: (h.time || []).map((t, i) => ({ t: t * 1000, aqi: h.us_aqi[i] })).filter((x) => typeof x.aqi === 'number'),
+        };
       }, 'air');
       if (failed(w, body, 'Air quality', slot, 'Air quality')) return;
-      const { aqi } = slot.v;
-      const [, label, color, tip] = AQI.find((b) => aqi <= b[0]);
-      body.append(
-        head(w, 'Air quality'),
+      const { aqi, parts = [], hours = [] } = slot.v;
+      const band = (v) => AQI.find((b) => v <= b[0]);
+      const [, label, color, tip] = band(aqi);
+      const title = (text, extra) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text }), extra ? meta(extra) : null]);
+      // Flips from the reading now to what's in the air and the next 12 hours.
+      const pages = [[
+        title(w.data.title || 'Air quality'),
         el('div', { class: 'aq-now' }, [el('b', { text: String(aqi) }), el('span', { style: `color:${color}`, text: label })]),
         el('div', { class: 'x-sub', text: tip }),
         el('div', { class: 'aq-scale x-foot', role: 'img', 'aria-label': `${aqi} on a scale where 0 is clean and 300 is very unhealthy` }, el('span', { style: `left:${Math.min(100, (aqi / 300) * 100)}%` })),
-      );
+      ]];
+      if (parts.length) {
+        pages.push([title('In the air', 'µg/m³'), el('div', { class: 'aq-parts' }, parts.map(([name, v, limit]) => el('div', { class: `aq-part${v > limit ? ' high' : ''}`, title: `${v > limit ? 'Above' : 'Within'} the WHO guideline of ${limit}` }, [
+          el('span', { text: name }), el('b', { text: v < 10 ? v.toFixed(1) : String(Math.round(v)) }), bar(Math.min(100, (v / (limit * 2)) * 100), v > limit ? '#fb923c' : '#4ade80'),
+        ])))]);
+      }
+      const ahead = hours.filter((x) => x.t > Date.now() - 3600000).slice(0, 12);
+      if (ahead.length >= 4) {
+        const top = Math.max(60, ...ahead.map((x) => x.aqi)), best = ahead.reduce((m2, x) => (x.aqi < m2.aqi ? x : m2));
+        const hr = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric' });
+        pages.push([
+          title('Hourly', `AQI ${Math.min(...ahead.map((x) => x.aqi))}–${Math.max(...ahead.map((x) => x.aqi))}`),
+          el('div', { class: 'aq-bars', role: 'img', 'aria-label': `Air quality for the next ${ahead.length} hours` }, ahead.map((x) => el('span', { title: `${hr(x.t)}: ${x.aqi}`, style: `height:${Math.max(8, (x.aqi / top) * 100)}%;background:${band(x.aqi)[2]}` }))),
+          el('div', { class: 'aq-axis' }, [el('small', { text: 'Now' }), el('small', { text: hr(ahead[ahead.length - 1].t) })]),
+          el('div', { class: 'x-sub x-foot', text: best === ahead[0] ? 'Cleanest right now' : `Cleanest around ${hr(best.t)}` }),
+        ]);
+      }
+      body.append(...(pages.length > 1 ? flipDeck(w, pages, 'whole') : pages[0]));
     },
-    tick: refill(5 * 60000),
+    tick(w, node) { aqRefill(w, node); flipTick(w, node); },
   };
+  const aqRefill = refill(5 * 60000);
 
   /* ---------- Moon phase ---------- */
   const SYNODIC = 29.530588853, NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
