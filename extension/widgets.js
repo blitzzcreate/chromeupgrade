@@ -168,22 +168,27 @@
             const hit = await A.geocode(name);
             if (!hit || !hit.timezone) { msg.textContent = 'City not found.'; return; }
             d.zones.unshift({ name: hit.name, tz: hit.timezone });
+            if (A.flip) A.flip.page.set(w.id, 0);
             adding.delete(w.id);
             ctx.save();
             ctx.refresh();
           },
         }, [icon(ICON.pin, 14), input, d.zones.length ? el('button', { type: 'button', class: 'x', 'aria-label': 'Cancel', onclick: () => { adding.delete(w.id); ctx.refresh(); } }, icon(ICON.x, 13)) : null]), msg);
       }
-      const list = el('div', { class: 'wc-list' });
-      for (const z of d.zones.slice(0, adding.has(w.id) ? max - 1 : max)) {
-        list.append(el('div', { class: 'wc-row', 'data-tz': z.tz }, [
-          el('span', { class: 'wc-name', text: z.name }),
-          el('span', { class: 'wc-time' }),
-          el('span', { class: 'wc-off' }),
-          el('button', { type: 'button', class: 'x', 'aria-label': `Remove ${z.name}`, onclick: () => { d.zones = d.zones.filter((x) => x !== z); ctx.save(); ctx.refresh(); } }, icon(ICON.x, 12)),
-        ]));
+      const row = (z) => el('div', { class: 'wc-row', 'data-tz': z.tz }, [
+        el('span', { class: 'wc-name', text: z.name }),
+        el('span', { class: 'wc-time' }),
+        el('span', { class: 'wc-off' }),
+        el('button', { type: 'button', class: 'x', 'aria-label': `Remove ${z.name}`, onclick: () => { d.zones = d.zones.filter((x) => x !== z); ctx.save(); ctx.refresh(); } }, icon(ICON.x, 12)),
+      ]);
+      if (adding.has(w.id) || d.zones.length <= max || !A.flip) {
+        body.append(el('div', { class: 'wc-list' }, d.zones.slice(0, adding.has(w.id) ? max - 1 : max).map(row)));
+      } else {
+        // More cities than fit: flip through them a page at a time.
+        const pages = [];
+        for (let i = 0; i < d.zones.length; i += max) pages.push([el('div', { class: 'wc-list' }, d.zones.slice(i, i + max).map(row))]);
+        body.append(...A.flip.deck(w, pages, 'wc-deck'));
       }
-      body.append(list);
       this.tick(w, body.parentElement);
     },
     menu: (w, ctx) => (w.data.zones.length < 12 ? [{
@@ -216,6 +221,7 @@
           row.querySelector('.wc-time').textContent = '--';
         }
       }
+      if (A.flip) A.flip.tick(w, node);
     },
   };
 

@@ -1213,7 +1213,7 @@
       const codes = s.v ? [...new Set([d.from, ...Object.keys(s.v.now)])].sort() : [...new Set([d.from, d.to, ...FX_DEFAULT])].sort();
       const sel = (key, label) => el('select', {
         class: 'fx-sel', 'aria-label': label,
-        onchange: (e) => { d[key] = e.target.value; if (d.from === d.to) d[key === 'from' ? 'to' : 'from'] = d.from === 'USD' ? 'EUR' : 'USD'; ctx.save(); ctx.refresh(); },
+        onchange: (e) => { d[key] = e.target.value; if (d.from === d.to) d[key === 'from' ? 'to' : 'from'] = d.from === 'USD' ? 'EUR' : 'USD'; flipPage.set(w.id, 0); ctx.save(); ctx.refresh(); },
       }, (w.size === 's' ? codes : [...codes].sort((x, y) => curName(x).localeCompare(curName(y)))).map((c) => el('option', { value: c, selected: d[key] === c, text: w.size === 's' ? `${c} · ${curName(c)}` : curName(c) })));
       const swap = () => { [d.from, d.to] = [d.to, d.from]; ctx.save(); ctx.refresh(); };
       const rate = s.v ? (d.to === d.from ? 1 : s.v.now[d.to]) : NaN;
@@ -1224,17 +1224,21 @@
           return;
         }
         if (failed(w, body, 'Currency', s, 'The exchange rate')) return;
-        const was = s.v.was && s.v.was[d.to], chg = was ? ((rate - was) / was) * 100 : null;
-        body.append(
-          head(w, 'Currency'),
-          el('button', { type: 'button', class: 'fx-pair', title: 'Swap', 'aria-label': `${d.from} to ${d.to}. Swap`, onclick: swap }, [coin(d.from), icon(I.arrow, 13), coin(d.to)]),
-          el('div', { class: 'fx-lab', text: `1 ${d.from} =` }),
-          el('div', { class: 'fx-rate' }, [el('b', { text: fxFmt(rate) }), el('span', { text: d.to })]),
-          el('div', { class: 'fx-chg x-foot' }, chg === null || !Number.isFinite(chg) ? el('span', { text: `Rate from ${s.v.date}` }) : [
-            el('span', { class: chg >= 0 ? 'up' : 'down' }, [icon(chg >= 0 ? I.up : I.down, 10), el('span', { text: `${Math.abs(chg).toFixed(2)}%` })]),
-            el('span', { text: 'vs the day before' }),
-          ]),
-        );
+        // Flips from your pair through a few other big currencies.
+        const targets = [d.to, ...FX_DEFAULT.filter((c) => c !== d.from && c !== d.to && s.v.now[c])].slice(0, 5);
+        const page = (to) => {
+          const r = to === d.from ? 1 : s.v.now[to], was = s.v.was && s.v.was[to], chg = was ? ((r - was) / was) * 100 : null;
+          return [
+            el('button', { type: 'button', class: 'fx-pair', title: 'Swap', 'aria-label': `${d.from} to ${to}. Swap`, onclick: () => { d.to = d.from; d.from = to; A.flip.page.set(w.id, 0); ctx.save(); ctx.refresh(); } }, [coin(d.from), icon(I.arrow, 13), coin(to)]),
+            el('div', { class: 'fx-lab', text: `1 ${d.from} =` }),
+            el('div', { class: 'fx-rate' }, [el('b', { text: fxFmt(r) }), el('span', { text: to })]),
+            el('div', { class: 'fx-chg x-foot' }, chg === null || !Number.isFinite(chg) ? el('span', { text: `Rate from ${s.v.date}` }) : [
+              el('span', { class: chg >= 0 ? 'up' : 'down' }, [icon(chg >= 0 ? I.up : I.down, 10), el('span', { text: `${Math.abs(chg).toFixed(2)}%` })]),
+              el('span', { text: 'vs the day before' }),
+            ]),
+          ];
+        };
+        body.append(head(w, 'Currency'), ...(targets.length > 1 ? flipDeck(w, targets.map(page)) : page(d.to)));
         return;
       }
       const out = el('output', { class: 'x-input fx-out', 'aria-label': 'You get' });
@@ -1252,11 +1256,12 @@
       );
     },
     menu: (w, ctx) => [
-      { label: 'Swap', icon: I.swap, action: () => { [w.data.from, w.data.to] = [w.data.to, w.data.from]; ctx.save(); ctx.refresh(); } },
+      { label: 'Swap', icon: I.swap, action: () => { [w.data.from, w.data.to] = [w.data.to, w.data.from]; flipPage.set(w.id, 0); ctx.save(); ctx.refresh(); } },
       ...(w.size === 's' ? [{ label: 'Change currencies', icon: I.coins, action: () => startAdding(w, ctx) }] : []),
     ],
-    tick: refill(30 * 60000),
+    tick(w, node) { fxRefill(w, node); flipTick(w, node); },
   };
+  const fxRefill = refill(30 * 60000);
 
   /* ---------- Calendar agenda (from a private iCal link) ---------- */
   const tzFmt = new Map();
