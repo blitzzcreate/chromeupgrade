@@ -913,3 +913,8 @@ body.dock-shelf .dock-sep { height: calc(var(--tile) * .75); margin: 0 2px 4px; 
 @media (prefers-reduced-motion: reduce) {
   body.dock-shelf .dock-item, body.dock-shelf .dock-item .tile { transition: none; }
 }
+.sn-big { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.sn-big small { font-size: 12px; color: var(--muted); }
+.sn-big b { font-size: 25px; font-weight: 200; line-height: 1.15; color: #ffc98a; white-space: nowrap; }
+.sn-wide { flex: 1; flex-direction: row; align-items: center; gap: 40px; }
+.sn-wide .sn-time b { font-size: 26px; }

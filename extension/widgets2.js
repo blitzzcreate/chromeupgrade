@@ -769,16 +769,27 @@
       const t = sunTimes(now, lat, lon);
       if (!t) { body.append(head(w, 'Sun'), hint('The sun does not rise or set here today.')); return; }
       const len = t.set - t.rise;
-      if (w.size === 's') {
-        body.append(head(w, 'Sun'), el('div', { class: 'sn-times' }, [[I.rise, 'Sunrise', t.rise], [I.sset, 'Sunset', t.set]].map(([ic, name, at]) => el('div', { class: 'sn-time' }, [
-          icon(ic, 20), el('span', {}, [el('small', { text: name }), el('b', { text: fmtTime(at) })]),
-        ]))), el('div', { class: 'x-sub x-foot', text: `${span(len)} of daylight` }));
-        return;
-      }
-      const y = sunTimes(addDays(now, -1), lat, lon);
+      const title = (text, extra) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text }), extra ? meta(extra) : null]);
+      const y = sunTimes(new Date(+now - 864e5), lat, lon), tm = sunTimes(new Date(+now + 864e5), lat, lon);
       const diff = y ? Math.round((len - (y.set - y.rise)) / 60000) : 0;
       const diffText = !y || !diff ? 'Same daylight as yesterday' : `${Math.abs(diff)} min ${diff > 0 ? 'more' : 'less'} daylight than yesterday`;
-      const k = Math.max(0, Math.min(1, (now - t.rise) / len)), up = now >= t.rise && now < t.set;
+      const up = now >= t.rise && now < t.set;
+      const mid = up ? ['Daylight left', span(t.set - now)] : now < t.rise ? ['Sunrise in', span(t.rise - now)] : tm ? ['Sunrise in', span(tm.rise - now)] : ['Daylight today', span(len)];
+      const tmDiff = tm ? Math.round(((tm.set - tm.rise) - len) / 60000) : 0;
+      // Flips between today, right now and tomorrow.
+      if (w.size === 's') {
+        const times = (x) => el('div', { class: 'sn-times' }, [[I.rise, 'Sunrise', x.rise], [I.sset, 'Sunset', x.set]].map(([ic, name, at]) => el('div', { class: 'sn-time' }, [
+          icon(ic, 20), el('span', {}, [el('small', { text: name }), el('b', { text: fmtTime(at) })]),
+        ])));
+        const pages = [
+          [title(w.data.title || 'Sun', 'Today'), times(t), el('div', { class: 'x-sub x-foot', text: `${span(len)} of daylight` })],
+          [title('Sun', 'Now'), el('div', { class: 'sn-big' }, [el('small', { text: mid[0] }), el('b', { text: mid[1] })]), el('div', { class: 'x-sub x-foot', text: diffText })],
+        ];
+        if (tm) pages.push([title('Sun', 'Tomorrow'), times(tm), el('div', { class: 'x-sub x-foot', text: `${span(tm.set - tm.rise)} of daylight` })]);
+        body.append(...flipDeck(w, pages, 'whole'));
+        return;
+      }
+      const k = Math.max(0, Math.min(1, (now - t.rise) / len));
       const W = 340, H = 84, x0 = 14, x1 = W - 14, base = H - 10;
       const at = (p) => [(1 - p) ** 2 * x0 + 2 * p * (1 - p) * (W / 2) + p * p * x1, (1 - p) ** 2 * base + 2 * p * (1 - p) * (-base * 0.75) + p * p * base];
       const [sx, sy] = at(k);
@@ -788,11 +799,22 @@
         svg('path', { d: `M0 ${base}H${W}`, stroke: 'rgba(255,255,255,.2)' }),
       );
       if (up) arc.append(svg('circle', { cx: sx, cy: sy, r: 16, fill: '#ffb45e', opacity: 0.3 }), svg('circle', { cx: sx, cy: sy, r: 7, fill: '#fff1d6' }));
-      const mid = up ? ['Daylight left', span(t.set - now)] : now < t.rise ? ['Sunrise in', span(t.rise - now)] : ['Daylight today', span(len)];
-      body.append(head(w, 'Sun', meta(diffText)), arc, el('div', { class: 'sn-row' }, [['Sunrise', fmtTime(t.rise)], mid, ['Sunset', fmtTime(t.set)]].map(([a, b]) => el('span', {}, [el('small', { text: a }), el('b', { text: b })]))));
+      const row = (cells) => el('div', { class: 'sn-row' }, cells.map(([a2, b2]) => el('span', {}, [el('small', { text: a2 }), el('b', { text: b2 })])));
+      const pages = [[title(w.data.title || 'Sun', diffText), arc, row([['Sunrise', fmtTime(t.rise)], mid, ['Sunset', fmtTime(t.set)]])]];
+      if (tm) {
+        pages.push([
+          title('Tomorrow', !tmDiff ? 'Same daylight as today' : `${Math.abs(tmDiff)} min ${tmDiff > 0 ? 'more' : 'less'} daylight than today`),
+          el('div', { class: 'sn-times sn-wide' }, [[I.rise, 'Sunrise', tm.rise], [I.sset, 'Sunset', tm.set]].map(([ic, name, at2]) => el('div', { class: 'sn-time' }, [
+            icon(ic, 24), el('span', {}, [el('small', { text: name }), el('b', { text: fmtTime(at2) })]),
+          ]))),
+          el('div', { class: 'x-sub x-foot', text: `${span(tm.set - tm.rise)} of daylight` }),
+        ]);
+      }
+      body.append(...flipDeck(w, pages, 'whole'));
     },
-    tick: refill(60000),
+    tick(w, node) { snRefill(w, node); flipTick(w, node); },
   };
+  const snRefill = refill(60000);
 
   /* ---------- Air quality ---------- */
   const AQI = [[50, 'Good', '#4ade80', 'Fine for time outside'], [100, 'Moderate', '#fde047', 'Fine for most people'], [150, 'Poor for some', '#fb923c', 'Take it easy if you are sensitive'], [200, 'Unhealthy', '#f87171', 'Keep hard exercise indoors'], [300, 'Very unhealthy', '#c084fc', 'Best to stay inside'], [Infinity, 'Hazardous', '#e879f9', 'Stay inside if you can']];
