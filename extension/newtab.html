@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New Tab</title>
 <link rel="stylesheet" href="newtab.css">
+<link rel="stylesheet" href="looks.css">
 </head>
 <body>
 <div id="photo" aria-hidden="true" hidden><img class="ph" alt=""></div>
+<div id="anim" aria-hidden="true" hidden></div>
 <svg id="scene-back" aria-hidden="true"></svg>
 <svg id="sky" aria-hidden="true"></svg>
 
@@ -20,6 +22,9 @@
   </button>
   <button id="scene-btn" class="glass" type="button" aria-haspopup="dialog" aria-label="Background" title="Background">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16.5" cy="7.5" r="2.5"/><path d="M2.5 18.5c3-4.5 5.5-6.5 8-6.5s4 2 6 2 3.5-1 5-2M2.5 21.5h19"/></svg>
+  </button>
+  <button id="look-btn" class="glass" type="button" aria-haspopup="dialog" aria-label="Look" title="Look">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.9L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.500 9.500l4.700-1.600z"/><path d="M18.500 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z"/></svg>
   </button>
   <div id="accents" class="glass" role="group" aria-label="Accent color"></div>
 </div>
@@ -60,10 +65,13 @@
 <nav id="dock" class="glass" aria-label="Apps"></nav>
 
 <div id="toast" class="glass" role="status" hidden></div>
+<div id="comet" aria-hidden="true"></div>
+<div id="warmth" aria-hidden="true"></div>
 
 <script src="sun.js"></script>
 <script src="scene.js"></script>
 <script src="newtab.js"></script>
+<script src="looks.js"></script>
 <script src="widgets.js"></script>
 <script src="widgets2.js"></script>
 </body>

@@ -92,6 +92,23 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Glass shelf dock**: your apps sit on a thin glass shelf with a soft reflection, and grow as
   your mouse passes over them, like the Mac dock. Prefer the old pill? Turn off "Glass shelf
   dock" in the Background panel. With reduce motion on, the icons don't grow.
+- **Look panel** (the sparkle button, top right) holds the style choices:
+  - *Accent from the wallpaper*: the accent becomes the color opposite your wallpaper. Picking a
+    swatch turns it off.
+  - *Widget colors*: glass, accent-tinted, or solid pastels with dark text.
+  - *Glass color*: dark, or tinted by the time of day (peach at dawn, blue by day, plum at dusk,
+    deep blue at night).
+  - *Grain and edge light*: a fine grain, a bright top edge and a pink-to-blue rim on the glass.
+  - *Clock*: thin, italic serif, or big and blocky.
+  - *App icons*: original, glossy, tinted to your accent, or clear glass.
+  - *Live icons*: calendar apps in the dock show today's date, weather sites show the temperature
+    (once the Weather widget has a place), and a running focus timer shows its minutes left.
+  - *Mini player*: the dock shows what is playing in a tab, with play/pause and next. The buttons
+    work with Spotify, YouTube, YouTube Music and SoundCloud.
+  - *Opening animation*, *Cursor trail* and *Night warmth* (deep amber late at night: it starts
+    at 9 PM, is full from 11:30 PM to 5 AM, and you can force it on or off).
+- **Moving backgrounds**: Aurora drift and Starfield, in the Background panel. The stars shift
+  with your mouse. They hold still when your computer is set to reduce motion.
 - **Calendar agenda** reads your calendar's private iCal link. In Google Calendar: Settings,
   pick the calendar, then "Secret address in iCal format". Anyone with that link can see your
   calendar, so keep it to yourself; Aurora stores it in this browser only.

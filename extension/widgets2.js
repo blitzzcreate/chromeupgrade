@@ -632,7 +632,7 @@
     np.at = Date.now();
     np.busy = false;
     const sig = s ? [s.tabId, s.title, s.artist, s.art, s.playing, s.can, !!s.dur].join('|') : 'none';
-    if (sig !== np.sig) { np.sig = sig; A.refreshType('playing'); }
+    if (sig !== np.sig) { np.sig = sig; A.refreshType('playing'); if (A.looks) A.looks.onPlaying(); }
   }
   async function playAct(action) {
     const s = np.s;
@@ -642,6 +642,7 @@
     if (!ok) A.toast('Controls work with Spotify, YouTube, YouTube Music and SoundCloud.');
     setTimeout(pollPlaying, 350);
   }
+  A.playing = { get: () => np.s, at: () => np.at, poll: pollPlaying, act: playAct, ok: () => isExt && !!chrome.scripting };
   const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   T.playing = {
     name: 'Now playing', blurb: 'Play, pause and skip', icon: I.music, sizes: ['s', 't'], size: 's',

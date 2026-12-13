@@ -362,16 +362,23 @@
   /* ---------- accent ---------- */
   function applyAccent(i) {
     state.accent = i;
-    const [, a, b] = ACCENTS[i];
-    document.documentElement.style.setProperty('--accent', a);
-    document.documentElement.style.setProperty('--accent2', b);
-    $$('.swatch').forEach((s, k) => s.setAttribute('aria-pressed', String(k === i)));
+    paintAccent();
     renderSky();
   }
+  // The accent in use: taken from the wallpaper when "Match the wallpaper" is on, else the chosen swatch.
+  const accentPair = () => (A.looks && A.looks.accent()) || ACCENTS[state.accent].slice(1);
+  function paintAccent() {
+    const [a, b] = accentPair();
+    const auto = !!(A.looks && A.looks.get().accentAuto);
+    document.documentElement.style.setProperty('--accent', a);
+    document.documentElement.style.setProperty('--accent2', b);
+    $$('.swatch').forEach((s, k) => s.setAttribute('aria-pressed', String(s.dataset.auto ? auto : !auto && k === state.accent)));
+  }
+  const isAnim = (id) => id === 'aurora' || id === 'stars';
   function buildAccents() {
     const box = $('#accents');
     ACCENTS.forEach(([name, c], i) => {
-      const b = el('button', { class: 'swatch', type: 'button', 'aria-label': `${name} accent`, title: name, 'aria-pressed': 'false', onclick: () => { applyAccent(i); store.set('sync', { accent: i }); } }, el('i'));
+      const b = el('button', { class: 'swatch', type: 'button', 'aria-label': `${name} accent`, title: name, 'aria-pressed': 'false', onclick: () => { if (A.looks) A.looks.set({ accentAuto: false }); applyAccent(i); store.set('sync', { accent: i }); } }, el('i'));
       b.style.setProperty('--c', c);
       box.append(b);
     });
@@ -418,16 +425,17 @@
   function renderSky() {
     const sky = $('#sky');
     const w = window.innerWidth, h = window.innerHeight;
-    const accent = ACCENTS[state.accent][1];
+    const accent = accentPair()[0];
     const st = sunState(new Date());
     const { sun, isDay } = st;
     const photo = photoFor(st);
-    const scened = !photo && state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
+    const anim = !photo && isAnim(state.scene);
+    const scened = !photo && !anim && state.scene !== 'glow' && A.scene && A.scene.SCENES[state.scene];
     document.body.classList.toggle('photo', !!photo);
     document.body.classList.toggle('no-arc', !state.sunArc);
     sky.setAttribute('viewBox', `0 0 ${w} ${h}`);
     sky.replaceChildren();
-    document.body.classList.toggle('scened', !!(scened || photo));
+    document.body.classList.toggle('scened', !!(scened || photo || anim));
     let lx, ly;
 
     // The path of the sun: an arc over the top of the page that stays above the date and the clock.
@@ -487,10 +495,11 @@
     } else {
       back.replaceChildren();
       front.replaceChildren();
-      document.body.classList.toggle('night', !isDay);
+      document.body.classList.toggle('night', anim || !isDay);
     }
     state.sunE = e;
     state.morning = morning;
+    if (A.looks) A.looks.onScene({ photo, anim: anim ? state.scene : null, scened: scened ? state.scene : null, st, e, morning });
   }
 
   /* ---------- photo backgrounds ---------- */
@@ -675,6 +684,7 @@
     const hint = state.scene === 'glow' ? 'Glow is the plain Aurora background.'
       : isOwn ? 'Your photo stays in this browser. The clock sits on top of it, because only the built-in photos come with a cut-out of their foreground.'
       : state.scene === 'photo:auto' ? 'Mist at dawn, Glen by day, Dusk in the evening and Peaks at night.'
+      : isAnim(state.scene) ? 'Moving backgrounds stay still if your computer is set to reduce motion.'
       : isPhoto ? 'Photos from BetterTab, MIT licence.'
       : 'The sky and the land follow the real sun. Use your location in the Weather widget for exact sunrise and sunset.';
     node.replaceChildren(
@@ -693,6 +703,11 @@
       ] : []),
       el('div', { class: 'scene-sec', text: 'Drawn scenes' }),
       el('div', { class: 'scenes' }, drawn),
+      el('div', { class: 'scene-sec', text: 'Moving' }),
+      el('div', { class: 'scenes' }, [
+        opt('aurora', el('span', { class: 'thumb aurora-thumb' }), 'Aurora drift'),
+        opt('stars', el('span', { class: 'thumb stars-thumb' }), 'Starfield'),
+      ]),
       ...(!isPhoto || state.scene === 'photo:auto' ? [el('div', { class: 'menu-row' }, [el('span', { class: 'menu-label', text: 'Time of day' }), times])] : []),
       el('div', { class: 'menu-row' }, [
         el('span', { class: 'menu-text' }, [el('span', { class: 'menu-label', text: 'Path of the sun' }), el('small', { text: 'A light above the clock that moves with the time of day' })]),
@@ -1051,6 +1066,7 @@
         class: `dock-item${open ? ' is-open' : ''}`, href: app.url, draggable: 'true', 'data-id': app.id,
         'aria-label': `${app.name}${open ? ', open in a tab' : ''}`,
       }, [appIcon(app), el('span', { class: 'dock-name', text: app.name, 'aria-hidden': 'true' }), el('span', { class: 'open-dot' })]);
+      if (A.looks) A.looks.liveTile(a, app);
       a.addEventListener('contextmenu', (e) => { e.preventDefault(); dockMenu(a, app); });
       a.addEventListener('dragstart', (e) => {
         dragApp = { app, node: a };
@@ -1076,7 +1092,7 @@
       return a;
     });
 
-    const tools = [];
+    const tools = A.looks ? A.looks.dockTools() : [];
     if (state.closed.length) {
       const last = state.closed[0];
       tools.push(el('button', {
@@ -1177,6 +1193,7 @@
       left: `${g.x0 + spot.c * PITCH}px`, top: `${g.y0 + spot.r * PITCH}px`,
       width: `${cw * PITCH - GAP}px`, height: `${ch * PITCH - GAP}px`,
     });
+    node.dataset.tone = String(Math.abs(Math.round(hueOf(w.id))) % 6);
     const more = el('button', { class: 'w-more', type: 'button', 'aria-label': `${w.data.title || type.name} options`, title: 'Options', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(ICON.more, 16));
     more.addEventListener('click', () => widgetMenu(more, w));
     node.append(el('div', { class: 'w-body' }), more);
@@ -1640,6 +1657,7 @@
     api, el, svg, icon, ICON, uid, save, toast, openPop, closePop, openMenu, popOpenFor, appIcon, openAddApp,
     hostOf, fmtTime, weather, weatherIcon, describeWeather, geocode, refreshType, fillWidget, removeApp,
     dockApps: () => cur().apps, renderDock, dragging: () => dragApp,
+    state, store, $, $$, cur, allWidgets, renderSky, renderBoard, paintAccent, placePop, reduceMotion, photoFile, own,
     syncFocus, hasBg, previewTimesUp: () => hasBg() && api.runtime.sendMessage({ focus: 'preview' }).catch(() => {}),
   });
 
@@ -1654,6 +1672,7 @@
       if (now.toDateString() !== lastDay) { lastDay = now.toDateString(); renderBoard(); }
       weather.refresh(false);
     }
+    if (A.looks) A.looks.tick(now);
     for (const w of cur().widgets) {
       const t = A.types[w.type];
       if (!t || !t.tick) continue;
@@ -1684,7 +1703,8 @@
     state.loc = local.loc || null;
     state.weather = local.weather || null;
     state.data = validData(local.aurora) ? local.aurora : await firstRun();
-    if (sync.scene === 'glow' || isPhotoScene(sync.scene) || (A.scene && A.scene.SCENES[sync.scene])) state.scene = sync.scene;
+    if (sync.scene === 'glow' || isAnim(sync.scene) || isPhotoScene(sync.scene) || (A.scene && A.scene.SCENES[sync.scene])) state.scene = sync.scene;
+    if (A.looks) await A.looks.load();
     readPhotoOpts(sync);
     await loadOwnPhoto();
     // A photo of your own chosen on another computer is not here: show the built-in ones instead.
