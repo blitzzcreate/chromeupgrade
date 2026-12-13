@@ -66,7 +66,7 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda, Habits, Recently visited) ---------- */
+  /* ---------- flipping through pages on their own (every widget that has more than it can show) ---------- */
   const flipPage = new Map(), FLIP_EVERY = 4000;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
@@ -99,6 +99,7 @@
     slides.forEach((sl, i) => { sl.classList.toggle('on', i === next); sl.setAttribute('aria-hidden', String(i !== next)); sl.inert = i !== next; });
     node.querySelectorAll('.flip-dots i').forEach((d, i) => d.classList.toggle('on', i === next));
   }
+  A.flip = { deck: flipDeck, tick: flipTick, go: flipGo, page: flipPage };
 
   /* ---------- data from the network, kept between new tabs ---------- */
   const slots = new Map();
@@ -200,17 +201,24 @@
       const tabs = this.list;
       const wins = new Set(tabs.map((t) => t.windowId)).size;
       const stale = tabs.filter((t) => t.lastAccessed && Date.now() - t.lastAccessed > 3 * 864e5).length;
-      body.append(
-        el('div', { class: 'tb-num', text: String(tabs.length) }),
-        el('div', { class: 'x-sub', text: `in ${wins} window${wins === 1 ? '' : 's'}` }),
-      );
-      if (w.size === 's') {
-        if (stale) body.append(el('div', { class: 'tb-stale', text: `${stale} not used in 3 days` }));
-        return;
-      }
       const by = new Map();
       for (const t of tabs) { const h = hostOf(t.url || '') || 'Other pages'; by.set(h, (by.get(h) || 0) + 1); }
       const top = [...by.entries()].sort((a, b) => b[1] - a[1]);
+      const count = [
+        el('div', { class: 'tb-num', text: String(tabs.length) }),
+        el('div', { class: 'x-sub', text: `in ${wins} window${wins === 1 ? '' : 's'}` }),
+      ];
+      if (w.size === 's') {
+        // Flips between how many tabs you have and which sites they're on.
+        if (stale) count.push(el('div', { class: 'tb-stale', text: `${stale} not used in 3 days` }));
+        if (top.length < 2) { body.append(...count); return; }
+        const few = top.slice(0, 3), most = Math.max(...few.map((r) => r[1]), 1);
+        body.append(...flipDeck(w, [count, [el('div', { class: 'tb-sites' }, few.map(([h, n]) => el('div', { class: 'tb-site' }, [
+          el('div', { class: 'tb-row' }, [el('span', { text: h }), el('span', { text: String(n) })]), bar((n / most) * 100),
+        ])))]]));
+        return;
+      }
+      body.append(...count);
       const rows = top.slice(0, 4);
       const rest = top.slice(4).reduce((n, x) => n + x[1], 0);
       if (rest) rows.push(['Everything else', rest]);
@@ -230,7 +238,7 @@
       } else if (stale) foot.append(el('div', { class: 'tb-stale', text: `${stale} not used in 3 days` }));
       body.append(foot);
     },
-    tick(w, node) { if (Date.now() - (T.tabs.at || 0) > 20000 && !node.contains(document.activeElement)) T.tabs.load(); },
+    tick(w, node) { if (Date.now() - (T.tabs.at || 0) > 20000 && !node.contains(document.activeElement)) T.tabs.load(); flipTick(w, node); },
   };
 
   /* ---------- Reading list (Chrome's own) ---------- */
@@ -247,19 +255,25 @@
       if (!items) { this.load(); body.append(head(w, 'Read later'), empty('Loading…')); return; }
       body.append(head(w, 'Read later', items.length ? meta(`${items.length} left`) : null));
       if (!items.length) { body.append(hint('Nothing waiting. Right-click a tab and choose “Add tab to reading list”.')); return; }
-      const it = items[this.skip % items.length];
+      // Flips through what's waiting; Read opens the one showing, the arrow skips ahead.
+      const list = items.slice(0, 8);
+      const pages = list.map((it) => [el('div', { class: 'rl-title', text: it.title }), el('div', { class: 'x-sub', text: hostOf(it.url) })]);
       body.append(
-        el('div', { class: 'rl-title', text: it.title }),
-        el('div', { class: 'x-sub', text: hostOf(it.url) }),
-        el('div', { class: 'x-foot x-row' }, [
+        ...(list.length > 1 ? flipDeck(w, pages) : pages[0]),
+        el('div', { class: 'x-foot x-row rl-foot' }, [
           el('button', {
             type: 'button', class: 'btn small', text: 'Read',
-            onclick: async () => { try { await chrome.readingList.updateEntry({ url: it.url, hasBeenRead: true }); } catch { /* still open it */ } location.href = it.url; },
+            onclick: async () => {
+              const it = list[Math.min(flipPage.get(w.id) || 0, list.length - 1)];
+              try { await chrome.readingList.updateEntry({ url: it.url, hasBeenRead: true }); } catch { /* still open it */ }
+              location.href = it.url;
+            },
           }),
-          items.length > 1 ? el('button', { type: 'button', class: 'btn small ghost', text: 'Skip', onclick: () => { this.skip += 1; A.refreshType('reading'); } }) : null,
+          list.length > 1 ? iconBtn('Next', I.arrow, () => flipGo(w, body.closest('[data-id]') || body, (flipPage.get(w.id) || 0) + 1), 'nw-next', 13) : null,
         ]),
       );
     },
+    tick: flipTick,
   };
 
   /* ---------- Habit tracker ---------- */
@@ -615,7 +629,20 @@
       const left = Math.ceil((end - now) / 864e5) - 1;
       const leftText = `${left} day${left === 1 ? '' : 's'} left`;
       if (w.size === 's') {
-        body.append(head(w, String(y)), el('div', { class: 'yr-center' }, ringNode(pct, [el('b', { text: `${Math.floor(pct)}%` }), el('span', { text: leftText })], 'yr-ring')));
+        // Flips through the year, the month, the week and the day.
+        const part = (title, from, to, unit) => {
+          const p = ((now - from) / (to - from)) * 100, n = Math.ceil((to - now) / (unit === 'hour' ? 3600000 : 864e5)) - (unit === 'hour' ? 0 : 1);
+          return [el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text: title })]), el('div', { class: 'yr-center' }, ringNode(p, [el('b', { text: `${Math.floor(p)}%` }), el('span', { text: n <= 0 ? `Last ${unit}` : `${n} ${unit}${n === 1 ? '' : 's'} left` })], 'yr-ring'))];
+        };
+        const m0 = new Date(y, now.getMonth(), 1), m1 = new Date(y, now.getMonth() + 1, 1);
+        const w0 = new Date(y, now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)), w1 = new Date(w0.getFullYear(), w0.getMonth(), w0.getDate() + 7);
+        const d0 = new Date(y, now.getMonth(), now.getDate()), d1 = new Date(y, now.getMonth(), now.getDate() + 1);
+        body.append(...flipDeck(w, [
+          [el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text: w.data.title || String(y) })]), el('div', { class: 'yr-center' }, ringNode(pct, [el('b', { text: `${Math.floor(pct)}%` }), el('span', { text: leftText })], 'yr-ring'))],
+          part(now.toLocaleDateString([], { month: 'long' }), m0, m1, 'day'),
+          part('This week', w0, w1, 'day'),
+          part('Today', d0, d1, 'hour'),
+        ], 'whole'));
         return;
       }
       const week = Math.min(52, Math.ceil(dayOfYear(now) / 7));
@@ -625,7 +652,12 @@
         el('div', { class: 'yr-left x-foot' }, [el('b', { text: String(left) }), el('span', { text: `day${left === 1 ? '' : 's'} left in ${y}` })]),
       );
     },
-    tick(w, node) { const k = dayKey(); if (node.dataset.day && node.dataset.day !== k) A.fillWidget(w); node.dataset.day = k; },
+    tick(w, node) {
+      const k = dayKey(), h = new Date().getHours();
+      if ((node.dataset.day && node.dataset.day !== k) || (w.size === 's' && node.dataset.hr && +node.dataset.hr !== h)) A.fillWidget(w);
+      node.dataset.day = k; node.dataset.hr = h;
+      flipTick(w, node);
+    },
   };
 
   /* ---------- Now playing, with controls ---------- */
@@ -849,9 +881,12 @@
       const hour = (h, i) => (i === 0 ? 'Now' : new Date(h.t).toLocaleTimeString([], { hour: 'numeric' }));
       const wet = hrs.findIndex((h) => h.rain >= 50);
       if (w.size === 's') {
-        body.append(head(w, 'Next hours'), el('div', { class: 'hr-cols' }, hrs.slice(0, 4).map((h, i) => el('div', {}, [
-          el('small', { text: hour(h, i) }), A.weatherIcon(h.code, h.day, 20), el('b', { text: `${h.temp}°` }),
-        ]))), el('div', { class: `x-foot hr-rain${wet < 0 ? ' dry' : ''}`, text: wet < 0 ? 'No rain expected' : wet === 0 ? 'Rain likely now' : `Rain likely from ${hour(hrs[wet], wet)}` }));
+        // Flips through the next 12 hours, four at a time.
+        const pages = [];
+        for (let k = 0; k + 4 <= hrs.length; k += 4) pages.push([el('div', { class: 'hr-cols' }, hrs.slice(k, k + 4).map((h, i) => el('div', {}, [
+          el('small', { text: hour(h, k + i) }), A.weatherIcon(h.code, h.day, 20), el('b', { text: `${h.temp}°` }),
+        ])))]);
+        body.append(head(w, 'Next hours'), ...flipDeck(w, pages, 'hr-deck'), el('div', { class: `x-foot hr-rain${wet < 0 ? ' dry' : ''}`, text: wet < 0 ? 'No rain expected' : wet === 0 ? 'Rain likely now' : `Rain likely from ${hour(hrs[wet], wet)}` }));
         return;
       }
       const temps = hrs.map((h) => h.temp);
@@ -861,8 +896,9 @@
         el('div', { class: 'hr-labels' }, hrs.filter((_, i) => i % 2 === 0).map((h, i) => el('div', {}, [el('b', { text: `${h.temp}°` }), el('small', { text: hour(h, i * 2) })]))),
       );
     },
-    tick: refill(5 * 60000),
+    tick(w, node) { hrRefill(w, node); flipTick(w, node); },
   };
+  const hrRefill = refill(5 * 60000);
 
   /* ---------- Stocks and crypto (Yahoo Finance) ---------- */
   const RANGES = [['1d', '1D', '5m'], ['5d', '1W', '30m'], ['1mo', '1M', '1d'], ['1y', '1Y', '1wk'], ['5y', '5Y', '1mo']];

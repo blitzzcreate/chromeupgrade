@@ -271,12 +271,24 @@
       }
       const c = data.current;
       const today = data.daily[0];
-      body.append(el('div', { class: 'wx-now' }, [
+      const nowNode = el('div', { class: 'wx-now' }, [
         el('div', { class: 'wx-top' }, [el('span', { class: 'wx-place', text: place }), el('span', { class: 'wx-icon' }, A.weatherIcon(c.code, c.isDay, 26))]),
         el('div', { class: 'wx-temp', text: `${c.temp}°` }),
         el('div', { class: 'wx-desc', text: A.describeWeather(c.code) }),
         today ? el('div', { class: 'wx-hl', text: `H ${today.max}°  L ${today.min}°` }) : null,
-      ]));
+      ]);
+      if (w.size !== 'w' && A.flip && data.daily.length > 1) {
+        // Small flips from now to the next three days.
+        const days = data.daily.slice(1, 4).map((day) => [el('div', { class: 'wx-now' }, [
+          el('div', { class: 'wx-top' }, [el('span', { class: 'wx-place', text: dayName(day.date) }), el('span', { class: 'wx-icon' }, A.weatherIcon(day.code, true, 26))]),
+          el('div', { class: 'wx-temp', text: `${day.max}°` }),
+          el('div', { class: 'wx-desc', text: A.describeWeather(day.code) }),
+          el('div', { class: 'wx-hl', text: `Low ${day.min}°` }),
+        ])]);
+        body.append(...A.flip.deck(w, [[nowNode], ...days], 'whole'));
+        return;
+      }
+      body.append(nowNode);
       if (w.size === 'w') {
         body.append(el('div', { class: 'wx-days' }, data.daily.slice(1, 6).map((day) => el('div', { class: 'wx-day' }, [
           el('span', { class: 'wx-dname', text: dayName(day.date) }),
@@ -377,12 +389,13 @@
         return;
       }
       if (w.size === 's') {
-        const { e, n } = evs[0];
-        body.append(el('div', { class: 'ev-big' }, [
+        // Flips through your dates, soonest first.
+        const big = ({ e, n }) => [el('div', { class: 'ev-big' }, [
           el('span', { class: 'ev-num', text: n > 1 ? String(n) : daysText(n) }),
           n > 1 ? el('span', { class: 'ev-unit', text: 'days until' }) : null,
           el('span', { class: 'ev-name', text: e.name }),
-        ]));
+        ])];
+        body.append(...(evs.length > 1 && A.flip ? A.flip.deck(w, evs.map(big)) : big(evs[0])));
         return;
       }
       body.append(el('ul', { class: 'ev-list' }, evs.map(({ e, n }) => el('li', { class: n < 0 ? 'past' : '' }, [
@@ -396,6 +409,8 @@
     },
   };
 
+  T.events.tick = (w, node) => { if (A.flip) A.flip.tick(w, node); };
+  T.weather.tick = T.events.tick;
   T.events.menu = (w, ctx) => [{
     label: 'Add a date', icon: ICON.plus,
     action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); },

@@ -82,6 +82,7 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   (ESPN; flips through the top six games every 4 seconds, one at a time when small, three when wide), News headlines (RSS or Atom feeds you choose; flips through the five newest stories every 4 seconds), Currency (rates and a converter) and
   Calendar agenda (your next event, then flips through the next few every 4 seconds). Recently visited, Read later, Now playing, Stocks, News
   and Calendar agenda are in the Chrome extension only.
+- **Widgets flip on their own**: any widget with more than fits flips to the next page every 4 seconds, with dots to show where you are. That covers Read later, Countdown (each date), Year progress (year, month, week, day), Open tabs (count, then top sites), Hourly forecast (four hours at a time), Weather (now, then the next three days), plus Stocks, Sports scores, News, Calendar agenda, Habits and Recently visited.
 - **Widget stacks**: drag a widget onto another of the same size (it glows) to stack them in one
   spot, like iOS. Scroll on the stack, or use the dots on its right edge (arrow keys work too), to
   flip through. The stack's ··· menu has the options of the widget it's showing, plus **Take it out
