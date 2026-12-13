@@ -209,6 +209,8 @@
           const dayText = dayDiff > 0 ? 'Tomorrow' : dayDiff < 0 ? 'Yesterday' : 'Today';
           const hrs = diff === 0 ? 'same time' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)}h`;
           row.querySelector('.wc-off').textContent = `${dayText}, ${hrs}`;
+          // The day and time difference show on hover.
+          row.title = `${dayText}, ${hrs}`;
           row.classList.toggle('night', hour < 6 || hour >= 20);
         } catch {
           row.querySelector('.wc-time').textContent = '--';
