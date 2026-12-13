@@ -66,6 +66,34 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
+  /* ---------- flipping through pages on their own (Scores, Stocks) ---------- */
+  const flipPage = new Map(), FLIP_EVERY = 4000;
+  // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
+  function flipDeck(w, pages, cls = '') {
+    const at = Math.min(flipPage.get(w.id) || 0, pages.length - 1);
+    const deck = el('div', { class: `flip-deck ${cls}` }, pages.map((kids, i) => {
+      const slide = el('div', { class: `flip-slide${i === at ? ' on' : ''}`, 'aria-hidden': String(i !== at) }, kids);
+      if (i !== at) slide.inert = true;
+      return slide;
+    }));
+    const dots = pages.length > 1 ? el('div', { class: 'flip-dots', 'aria-hidden': 'true' }, pages.map((_, i) => el('i', { class: i === at ? 'on' : '' }))) : null;
+    return dots ? [deck, dots] : [deck];
+  }
+  function flipTick(w, node) {
+    if (document.hidden) return;
+    const slides = node.querySelectorAll('.flip-slide');
+    const act = document.activeElement;
+    if (slides.length < 2 || (node.contains(act) && act.matches('input, textarea, select'))) return;
+    const last = +node.dataset.flip || 0;
+    if (!last) { node.dataset.flip = Date.now(); return; }
+    if (Date.now() - last < FLIP_EVERY) return;
+    node.dataset.flip = Date.now();
+    const next = ((flipPage.get(w.id) || 0) + 1) % slides.length;
+    flipPage.set(w.id, next);
+    slides.forEach((sl, i) => { sl.classList.toggle('on', i === next); sl.setAttribute('aria-hidden', String(i !== next)); sl.inert = i !== next; });
+    node.querySelectorAll('.flip-dots i').forEach((d, i) => d.classList.toggle('on', i === next));
+  }
+
   /* ---------- data from the network, kept between new tabs ---------- */
   const slots = new Map();
   function use(key, ttl, fn, type) {
@@ -857,11 +885,15 @@
       const get = (sym, range) => use(`q:${sym}:${range}`, range === '1d' ? 2 * 60000 : 15 * 60000, () => quote(sym, range), 'stocks');
       const foot = () => el('div', { class: 'x-sub x-foot', text: 'Yahoo Finance · may be delayed' });
       const main = get(d.symbols[0], w.size === 'l' ? d.range : '1d');
+      // Small flips through every symbol, one at a time.
       if (w.size === 's') {
-        const q = main.v;
-        body.append(head(w, short(d.symbols[0])));
-        if (!q) { body.append(empty(main.err ? 'Prices are unavailable right now.' : 'Loading…')); return; }
-        body.append(el('div', { class: `st-price${money(q.price, q.currency).length > 9 ? ' long' : ''}`, text: money(q.price, q.currency) }), el('div', { class: 'x-row st-sub' }, [changeNode(q), el('span', { class: 'x-sub', text: `${q.diff >= 0 ? '+' : '−'}${Math.abs(q.diff).toFixed(2)} today` })]), el('div', { class: 'x-foot st-spark' }, sparkNode(q.closes, 148, 40, tone(q), true)));
+        // Each page names its symbol, even when the widget has a name of its own.
+        const symHead = (sym) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text: short(sym) }), w.data.title ? meta(w.data.title) : null]);
+        body.append(...flipDeck(w, d.symbols.map((sym) => {
+          const got = sym === d.symbols[0] ? main : get(sym, '1d'), q = got.v;
+          if (!q) return [symHead(sym), empty(got.err ? 'Prices are unavailable right now.' : 'Loading…')];
+          return [symHead(sym), el('div', { class: `st-price${money(q.price, q.currency).length > 9 ? ' long' : ''}`, text: money(q.price, q.currency) }), el('div', { class: 'x-row st-sub' }, [changeNode(q), el('span', { class: 'x-sub', text: `${q.diff >= 0 ? '+' : '−'}${Math.abs(q.diff).toFixed(2)} today` })]), el('div', { class: 'x-foot st-spark' }, sparkNode(q.closes, 148, 40, tone(q), true))];
+        }), 'whole'));
         return;
       }
       const rowFor = (sym, withSpark, onclick) => {
@@ -872,7 +904,10 @@
         return onclick ? el('button', { type: 'button', class: `st-row${withSpark ? ' spark' : ''}`, title: `Show ${short(sym)} in the chart`, onclick }, cells) : el('div', { class: `st-row${withSpark ? ' spark' : ''}` }, cells);
       };
       if (w.size === 'w') {
-        body.append(head(w, 'Watchlist'), el('div', { class: 'st-rows' }, d.symbols.slice(0, 3).map((s) => rowFor(s, true))), foot());
+        // Wide flips through the watchlist three at a time.
+        const pages = [];
+        for (let i = 0; i < d.symbols.length; i += 3) pages.push([el('div', { class: 'st-rows' }, d.symbols.slice(i, i + 3).map((s) => rowFor(s, true)))]);
+        body.append(head(w, 'Watchlist'), ...flipDeck(w, pages), foot());
         return;
       }
       const q = main.v;
@@ -895,8 +930,9 @@
       ...(w.data.symbols.length < 8 ? [{ label: 'Add a symbol', icon: ICON.plus, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } }] : []),
       ...w.data.symbols.map((s) => ({ label: `Remove ${short(s)}`, icon: ICON.trash, action: () => { w.data.symbols = w.data.symbols.filter((x) => x !== s); ctx.save(); ctx.refresh(); } })),
     ],
-    tick: refill(60000),
+    tick(w, node) { stRefill(w, node); flipTick(w, node); },
   };
+  const stRefill = refill(60000);
 
   /* ---------- Sports scores (ESPN) ---------- */
   const LEAGUES = [['football/nfl', 'NFL'], ['basketball/nba', 'NBA'], ['baseball/mlb', 'MLB'], ['hockey/nhl', 'NHL'], ['basketball/wnba', 'WNBA'], ['football/college-football', 'College football'], ['soccer/eng.1', 'Premier League'], ['soccer/esp.1', 'La Liga'], ['soccer/uefa.champions', 'Champions League'], ['soccer/usa.1', 'MLS']];
@@ -946,15 +982,9 @@
       const per = w.size === 's' ? 1 : 3;
       const pages = [];
       for (let i = 0; i < Math.min(games.length, SC_TOP); i += per) pages.push(games.slice(i, i + per));
-      const at = Math.min(scPage.get(w.id) || 0, pages.length - 1);
-      const deck = el('div', { class: `sc-deck${per === 1 ? ' one' : ''}` }, pages.map((pg, i) => {
-        const slide = el('div', { class: `sc-slide${i === at ? ' on' : ''}`, 'aria-hidden': String(i !== at) }, per === 1 ? oneGame(pg[0]) : [el('div', { class: 'sc-rows' }, pg.map(rowGame))]);
-        if (i !== at) slide.inert = true;
-        return slide;
-      }));
-      const dots = pages.length > 1 ? el('div', { class: 'sc-dots', 'aria-hidden': 'true' }, pages.map((_, i) => el('i', { class: i === at ? 'on' : '' }))) : null;
-      if (per === 1) { body.append(head(w, name), deck, ...(dots ? [dots] : [])); return; }
-      body.append(head(w, name, meta(new Date().toLocaleDateString([], { weekday: 'long' }))), deck, ...(dots ? [dots] : []));
+      const deck = flipDeck(w, pages.map((pg) => (per === 1 ? oneGame(pg[0]) : [el('div', { class: 'sc-rows' }, pg.map(rowGame))])));
+      if (per === 1) { body.append(head(w, name), ...deck); return; }
+      body.append(head(w, name, meta(new Date().toLocaleDateString([], { weekday: 'long' }))), ...deck);
       function oneGame(g) {
         return [wrap(g, 'sc-one', g.teams.map((t) => el('div', { class: `sc-team${g.state === 'post' && !t.win ? ' lost' : ''}` }, [crest(t, 28), el('span', { text: t.name }), el('b', { text: score(g, t) })]))), el('div', { class: 'x-foot' }, statusNode(g))];
       }
@@ -972,22 +1002,9 @@
       'sep',
       { label: w.data.team ? `Following ${w.data.team}` : 'Follow a team', icon: ICON.flag, action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); } },
     ],
-    tick(w, node) {
-      scRefill(w, node);
-      if (document.hidden) return;
-      const slides = node.querySelectorAll('.sc-slide');
-      if (slides.length < 2 || node.contains(document.activeElement) && document.activeElement.matches('input')) return;
-      const last = +node.dataset.flip || 0;
-      if (!last) { node.dataset.flip = Date.now(); return; }
-      if (Date.now() - last < SC_FLIP) return;
-      node.dataset.flip = Date.now();
-      const next = ((scPage.get(w.id) || 0) + 1) % slides.length;
-      scPage.set(w.id, next);
-      slides.forEach((sl, i) => { sl.classList.toggle('on', i === next); sl.setAttribute('aria-hidden', String(i !== next)); sl.inert = i !== next; });
-      node.querySelectorAll('.sc-dots i').forEach((d, i) => d.classList.toggle('on', i === next));
-    },
+    tick(w, node) { scRefill(w, node); flipTick(w, node); },
   };
-  const SC_TOP = 6, SC_FLIP = 4000, scPage = new Map(), scRefill = refill(30000);
+  const SC_TOP = 6, scRefill = refill(30000);
 
   /* ---------- shared by News, Currency and Calendar ---------- */
   Object.assign(I, {
