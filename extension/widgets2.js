@@ -66,7 +66,7 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (Scores, Stocks, News) ---------- */
+  /* ---------- flipping through pages on their own (Scores, Stocks, News, Calendar agenda) ---------- */
   const flipPage = new Map(), FLIP_EVERY = 4000;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
@@ -1342,7 +1342,7 @@
   }
   A.parseIcs = parseIcs;
   T.agenda = {
-    name: 'Calendar agenda', blurb: 'Your next event', icon: I.agenda, sizes: ['s'], size: 's', focusOnAdd: true,
+    name: 'Calendar agenda', blurb: 'Your next events', icon: I.agenda, sizes: ['s'], size: 's', focusOnAdd: true,
     available: () => isExt,
     init: () => ({ url: '' }),
     render(w, body, ctx) {
@@ -1373,26 +1373,33 @@
       const allDay = s.v.filter((x) => x.allDay && x.e > now && x.s <= now);
       const ev = timed[0] && (dayOf(timed[0].s) <= 0 || !allDay.length) ? timed[0] : allDay[0] || timed[0] || s.v.find((x) => x.allDay && x.s > now);
       if (!ev) { body.append(head(w, 'Next up'), el('div', { class: 'w-center' }, hint('Nothing in the next two weeks.'))); return; }
-      const mins = Math.round((ev.s - now) / 60000), dd = dayOf(ev.s);
       const dayName = (n, t) => (n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Date(t).toLocaleDateString([], { weekday: 'long' }));
-      const when = ev.allDay ? (dd <= 0 ? 'Today' : dayName(dd, ev.s)) : mins <= 0 ? 'Now' : mins < 60 ? `in ${mins} min` : dd === 0 ? `in ${Math.round(mins / 60)} hr` : dayName(dd, ev.s);
-      const sameDay = dayOf(ev.e - 1) === dd;
-      const span = ev.allDay ? 'All day' : sameDay ? `${fmtTime(new Date(ev.s))} – ${fmtTime(new Date(ev.e))}` : `${fmtTime(new Date(ev.s))} →`;
-      const next = timed.find((x) => x !== ev && x.s >= (ev.allDay ? now : ev.s) && dayOf(x.s) === Math.max(dd, 0));
-      body.append(
-        head(w, mins <= 0 && !ev.allDay ? 'Now' : 'Next up', meta(when === 'Now' ? `until ${fmtTime(new Date(ev.e))}` : when)),
-        el('span', { class: 'ag-bar', 'aria-hidden': 'true' }),
-        el('div', { class: 'ag-title', text: ev.title, title: ev.title }),
-        el('div', { class: 'ag-time', text: span }),
-        ev.link ? el('a', { class: 'ag-where link', href: ev.link, target: '_blank', rel: 'noopener' }, [icon(I.video, 12), el('span', { text: 'Join call' })])
-          : ev.loc ? el('div', { class: 'ag-where', title: ev.loc }, [icon(ICON.pin, 12), el('span', { text: ev.loc })]) : null,
-        el('div', { class: 'ag-then x-foot', text: next ? `Then ${next.title} at ${fmtTime(new Date(next.s))}` : dd <= 0 ? 'Nothing else today' : '' }),
-      );
+      // One page per event: what's next, then the few after it, flipping every 4 seconds.
+      const page = (ev, first) => {
+        const mins = Math.round((ev.s - now) / 60000), dd = dayOf(ev.s);
+        const when = ev.allDay ? (dd <= 0 ? 'Today' : dayName(dd, ev.s)) : mins <= 0 ? 'Now' : mins < 60 ? `in ${mins} min` : dd === 0 ? `in ${Math.round(mins / 60)} hr` : dayName(dd, ev.s);
+        const sameDay = dayOf(ev.e - 1) === dd;
+        const span = ev.allDay ? 'All day' : sameDay ? `${fmtTime(new Date(ev.s))} – ${fmtTime(new Date(ev.e))}` : `${fmtTime(new Date(ev.s))} →`;
+        const title = mins <= 0 && !ev.allDay ? 'Now' : first ? 'Next up' : 'Later';
+        return [
+          el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text: first && w.data.title ? w.data.title : title }), meta(when === 'Now' ? `until ${fmtTime(new Date(ev.e))}` : when)]),
+          el('span', { class: 'ag-bar', 'aria-hidden': 'true' }),
+          el('div', { class: 'ag-title', text: ev.title, title: ev.title }),
+          el('div', { class: 'ag-time', text: span }),
+          ev.link ? el('a', { class: 'ag-where link', href: ev.link, target: '_blank', rel: 'noopener' }, [icon(I.video, 12), el('span', { text: 'Join call' })])
+            : ev.loc ? el('div', { class: 'ag-where', title: ev.loc }, [icon(ICON.pin, 12), el('span', { text: ev.loc })]) : null,
+        ];
+      };
+      const list = [ev, ...s.v.filter((x) => x !== ev && x.e > now && (x.allDay || x.s >= ev.s))].slice(0, 5);
+      if (list.length > 1) { body.append(...flipDeck(w, list.map((x, i) => page(x, i === 0)), 'whole')); return; }
+      const dd = dayOf(ev.s);
+      body.append(...page(ev, true), el('div', { class: 'ag-then x-foot', text: dd <= 0 ? 'Nothing else today' : '' }));
     },
     menu: (w, ctx) => (w.data.url ? [
       { label: 'Refresh', icon: ICON.reset, action: () => { const s = slots.get(`ag:${w.id}`); if (s) { s.tried = 1; s.at = 0; } if (api.storage) api.storage.local.remove(`wc:ag:${w.id}`).then(() => { slots.delete(`ag:${w.id}`); ctx.refresh(); }); } },
       { label: 'Change calendar link', icon: ICON.pencil, action: () => startAdding(w, ctx) },
     ] : []),
-    tick: refill(60000),
+    tick(w, node) { agRefill(w, node); flipTick(w, node); },
   };
+  const agRefill = refill(60000);
 })();
