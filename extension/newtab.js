@@ -1411,7 +1411,7 @@
     items.push({ label: 'Remove stack', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
     openMenu(anchor, items);
   }
-  const STACK_ROTATE = 7000;
+  const STACK_ROTATE = 5000;
   A.types.stack = {
     name: 'Stack', blurb: 'Widgets stacked in one spot', icon: ICON.more, sizes: ['s', 't', 'w', 'l'], size: 's',
     available: () => false, // made by dragging one widget onto another
@@ -1488,10 +1488,12 @@
       node.setAttribute('aria-label', `Stack: ${A.types[d.items[d.cur].type].name}`);
     },
     tick(w, node) {
-      // Rotate on its own every few seconds, but hold still while you're using it.
-      const d = w.data;
-      if (node.stackGo && d.auto !== false && (d.items || []).length > 1 && !reduceMotion.matches && !document.hidden
-        && !node.matches(':hover') && !node.contains(document.activeElement) && !node.classList.contains('dragging')
+      // Rotate on its own every few seconds. It only waits while you type in it, have its menu open
+      // or drag it, and for a moment after you flip it yourself.
+      const d = w.data, act = document.activeElement;
+      const typing = act && node.contains(act) && (/^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) || act.isContentEditable);
+      if (node.stackGo && d.auto !== false && (d.items || []).length > 1 && !document.hidden
+        && !typing && !node.classList.contains('dragging')
         && !(pop.anchor && node.contains(pop.anchor)) && Date.now() - Number(node.dataset.moved || 0) >= STACK_ROTATE) {
         node.stackGo(d.cur + 1, { dir: 1, auto: true });
       }

@@ -85,10 +85,10 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
 - **Widget stacks**: drag a widget onto another of the same size (it glows) to stack them in one
   spot, like iOS. Scroll on the stack, or use the dots on its right edge (arrow keys work too), to
   flip through. The stack's ··· menu has the options of the widget it's showing, plus **Take it out
-  of the stack** and **Remove stack**. A stack scrolls to its next widget on its own every 7
-  seconds, looping back to the first. It holds still while your mouse is over it or you're using
-  it, and when your computer is set to reduce motion. Turn it off with **Rotate: Off** in the
-  stack's ··· menu.
+  of the stack** and **Remove stack**. A stack scrolls to its next widget on its own every 5
+  seconds, looping back to the first. It waits only while you type in it, have its menu open or
+  drag it, and for a few seconds after you flip it yourself. With reduce motion on it fades
+  instead of sliding. Turn it off with **Rotate: Off** in the stack's ··· menu.
 - **Glass depth**: widgets lean slightly toward your mouse, the one under it lifts, and a soft
   highlight slides over the glass. Turn it off in the Background panel; it's off if your computer
   is set to reduce motion.
