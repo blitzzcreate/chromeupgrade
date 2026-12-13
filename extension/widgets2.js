@@ -870,18 +870,38 @@
       const now = new Date(), m = moonAt(now), south = A.weather.loc && A.weather.loc.lat < 0;
       const next = m.toFull < m.toNew ? `Full moon ${inDays(m.toFull)}` : `New moon ${inDays(m.toNew)}`;
       const pct = `${Math.round(m.lit * 100)}% lit`;
+      // The next new moon, first quarter, full moon and last quarter, soonest first.
+      const phases = [['New moon', 0], ['First quarter', 0.25], ['Full moon', 0.5], ['Last quarter', 0.75]].map(([name, f]) => {
+        const days = ((f * SYNODIC - m.age) % SYNODIC + SYNODIC) % SYNODIC || SYNODIC;
+        const at = new Date(+now + days * 864e5);
+        return { name, days, at, m: moonAt(at) };
+      }).sort((a2, b2) => a2.days - b2.days);
+      const when = (x) => `${x.at.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${inDays(x.days)}`;
+      const title = (text, extra) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text }), extra ? meta(extra) : null]);
+      // Flips from tonight's moon to what's coming.
       if (w.size === 's') {
-        body.append(head(w, 'Moon'), el('div', { class: 'mn-small' }, [moonNode(m, 68, south), el('div', {}, [el('b', { text: m.name }), el('span', { text: pct })])]), el('div', { class: 'x-sub x-foot', text: next }));
+        const page = (label, mm, name, sub, foot) => [title(w.data.title || 'Moon', label), el('div', { class: 'mn-small' }, [moonNode(mm, 68, south), el('div', {}, [el('b', { text: name }), el('span', { text: sub })])]), el('div', { class: 'x-sub x-foot', text: foot })];
+        const full = phases.find((x) => x.name === 'Full moon'), nw = phases.find((x) => x.name === 'New moon');
+        body.append(...flipDeck(w, [
+          page('Tonight', m, m.name, pct, next),
+          page('Next full', full.m, 'Full moon', full.at.toLocaleDateString([], { weekday: 'long' }), when(full)),
+          page('Next new', nw.m, 'New moon', nw.at.toLocaleDateString([], { weekday: 'long' }), when(nw)),
+        ], 'whole'));
         return;
       }
-      body.append(head(w, 'Moon', meta(`${m.name} · ${pct}`)), el('div', { class: 'mn-week' }, [-3, -2, -1, 0, 1, 2, 3].map((n) => {
+      const week = [title(w.data.title || 'Moon', `${m.name} · ${pct}`), el('div', { class: 'mn-week' }, [-3, -2, -1, 0, 1, 2, 3].map((n) => {
         const d = addDays(now, n);
         d.setHours(now.getHours(), now.getMinutes());
         return el('div', { class: `mn-day${n ? '' : ' today'}` }, [moonNode(moonAt(d), 30, south), el('span', { text: n ? d.toLocaleDateString([], { weekday: 'short' }) : 'Today' })]);
-      })), el('div', { class: 'x-sub x-foot', text: next }));
+      })), el('div', { class: 'x-sub x-foot', text: next })];
+      const coming = [title('Coming up'), el('div', { class: 'mn-week mn-phases' }, phases.map((x) => el('div', { class: 'mn-day' }, [
+        moonNode(x.m, 34, south), el('b', { text: x.name }), el('span', { text: x.at.toLocaleDateString([], { month: 'short', day: 'numeric' }) }),
+      ]))), el('div', { class: 'x-sub x-foot', text: `Moon cycle: ${Math.round(m.age)} of ${SYNODIC.toFixed(1)} days` })];
+      body.append(...flipDeck(w, [week, coming], 'whole'));
     },
-    tick: refill(30 * 60000),
+    tick(w, node) { mnRefill(w, node); flipTick(w, node); },
   };
+  const mnRefill = refill(30 * 60000);
 
   /* ---------- Hourly forecast ---------- */
   T.hourly = {

@@ -918,3 +918,6 @@ body.dock-shelf .dock-sep { height: calc(var(--tile) * .75); margin: 0 2px 4px; 
 .sn-big b { font-size: 25px; font-weight: 200; line-height: 1.15; color: #ffc98a; white-space: nowrap; }
 .sn-wide { flex: 1; flex-direction: row; align-items: center; gap: 40px; }
 .sn-wide .sn-time b { font-size: 26px; }
+.mn-phases { grid-template-columns: repeat(4, 1fr); }
+.mn-phases .mn-day { gap: 4px; }
+.mn-phases b { font-size: 12px; font-weight: 600; color: #fff; margin-top: 3px; }
