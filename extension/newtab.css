@@ -756,10 +756,7 @@ a.sc-row:hover, a.sc-one:hover { background: rgba(255, 255, 255, .05); }
 .w-news .nw-title { font-size: 14px; font-weight: 600; line-height: 1.3; color: #fff; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .w-news .nw-title:hover { text-decoration: underline; }
 .w-news .nw-meta { margin-top: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.w-news .nw-foot { display: flex; align-items: center; justify-content: space-between; }
-.w-news .nw-dots { display: flex; gap: 4px; }
-.w-news .nw-dots span { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
-.w-news .nw-dots .on { background: #fff; }
+.w-news .nw-foot { display: flex; align-items: center; justify-content: flex-end; position: relative; z-index: 1; }
 .w-news .nw-next { width: 28px; height: 28px; }
 
 /* Currency */

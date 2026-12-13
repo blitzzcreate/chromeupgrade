@@ -79,7 +79,7 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   Word or quote of the day, Calculator and unit converter, Year progress, Sunrise and sunset,
   Air quality, Moon phase, Hourly forecast, Now playing (play, pause and skip for a Spotify,
   YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance; flips through your symbols every 4 seconds, one at a time when small, three when wide) and Sports scores
-  (ESPN; flips through the top six games every 4 seconds, one at a time when small, three when wide), News headlines (RSS or Atom feeds you choose), Currency (rates and a converter) and
+  (ESPN; flips through the top six games every 4 seconds, one at a time when small, three when wide), News headlines (RSS or Atom feeds you choose; flips through the five newest stories every 4 seconds), Currency (rates and a converter) and
   Calendar agenda (your next event). Recently visited, Read later, Now playing, Stocks, News
   and Calendar agenda are in the Chrome extension only.
 - **Widget stacks**: drag a widget onto another of the same size (it glows) to stack them in one

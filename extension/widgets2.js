@@ -66,7 +66,7 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (Scores, Stocks) ---------- */
+  /* ---------- flipping through pages on their own (Scores, Stocks, News) ---------- */
   const flipPage = new Map(), FLIP_EVERY = 4000;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
@@ -87,8 +87,14 @@
     const last = +node.dataset.flip || 0;
     if (!last) { node.dataset.flip = Date.now(); return; }
     if (Date.now() - last < FLIP_EVERY) return;
+    flipGo(w, node, (flipPage.get(w.id) || 0) + 1);
+  }
+  // Show page `to` (wrapping) now, and start the 4 seconds over.
+  function flipGo(w, node, to) {
+    const slides = node.querySelectorAll('.flip-slide');
+    if (!slides.length) return;
+    const next = ((to % slides.length) + slides.length) % slides.length;
     node.dataset.flip = Date.now();
-    const next = ((flipPage.get(w.id) || 0) + 1) % slides.length;
     flipPage.set(w.id, next);
     slides.forEach((sl, i) => { sl.classList.toggle('on', i === next); sl.setAttribute('aria-hidden', String(i !== next)); sl.inert = i !== next; });
     node.querySelectorAll('.flip-dots i').forEach((d, i) => d.classList.toggle('on', i === next));
@@ -1065,7 +1071,6 @@
     if (!items.length) throw new Error('empty feed');
     return items;
   }
-  const newsAt = new Map();
   T.news = {
     name: 'News headlines', blurb: 'From feeds you choose', icon: I.news, sizes: ['s'], size: 's',
     available: () => isExt,
@@ -1099,21 +1104,23 @@
       const seen = new Set();
       const items = slotsFor.flatMap((s) => s.v || []).sort((a, b) => b.at - a.at).filter((x) => !seen.has(x.link) && seen.add(x.link)).slice(0, 5);
       if (!items.length) { body.append(head(w, 'News'), empty(slotsFor.every((s) => s.err) ? 'Could not read your feeds right now.' : 'Loading…')); return; }
-      const i = (newsAt.get(w.id) || 0) % items.length, it = items[i];
-      body.append(
-        head(w, 'News'),
+      // Flips through the newest stories on its own; the arrow skips ahead.
+      const pages = items.map((it) => [
         el('a', { class: 'nw-title', href: it.link, target: '_blank', rel: 'noopener', text: it.title, title: it.title }),
         el('div', { class: 'nw-meta', text: [it.source, it.at ? ago(it.at) : ''].filter(Boolean).join(' · ') }),
-        el('div', { class: 'nw-foot x-foot' }, [
-          el('span', { class: 'nw-dots', role: 'img', 'aria-label': `Story ${i + 1} of ${items.length}` }, items.map((_, k) => el('span', { class: k === i ? 'on' : '' }))),
-          items.length > 1 ? iconBtn('Next story', I.arrow, () => { newsAt.set(w.id, (i + 1) % items.length); ctx.refresh(); const b = document.querySelector(`[data-id="${w.id}"] .nw-foot button`); if (b) b.focus(); }, 'nw-next', 13) : null,
-        ]),
+      ]);
+      body.append(
+        head(w, 'News'),
+        ...flipDeck(w, pages),
+        items.length > 1 ? el('div', { class: 'nw-foot x-foot' }, [
+          iconBtn('Next story', I.arrow, () => flipGo(w, body.closest('[data-id]') || body, (flipPage.get(w.id) || 0) + 1), 'nw-next', 13),
+        ]) : null,
       );
     },
     toggle(w, ctx, url) {
       const d = w.data, on = d.feeds.includes(url);
-      if (on) { d.feeds = d.feeds.filter((u) => u !== url); newsAt.delete(w.id); ctx.save(); ctx.refresh(); return; }
-      allowSite(url).then((ok) => { if (!ok) return; d.feeds.push(url); newsAt.delete(w.id); ctx.save(); ctx.refresh(); });
+      if (on) { d.feeds = d.feeds.filter((u) => u !== url); flipPage.delete(w.id); ctx.save(); ctx.refresh(); return; }
+      allowSite(url).then((ok) => { if (!ok) return; d.feeds.push(url); flipPage.delete(w.id); ctx.save(); ctx.refresh(); });
     },
     menu(w, ctx) {
       const d = w.data, known = new Set(FEEDS.map((f) => f[1]));
@@ -1124,8 +1131,9 @@
         ...d.feeds.filter((u) => !known.has(u)).map((u) => ({ label: `Remove ${hostOf(u)}`, icon: ICON.trash, action: () => this.toggle(w, ctx, u) })),
       ];
     },
-    tick: refill(5 * 60000),
+    tick(w, node) { nwRefill(w, node); flipTick(w, node); },
   };
+  const nwRefill = refill(5 * 60000);
 
   /* ---------- Currency (European Central Bank rates, via Frankfurter) ---------- */
   const FX = 'https://api.frankfurter.dev/v1';
