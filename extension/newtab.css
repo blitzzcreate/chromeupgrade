@@ -339,7 +339,16 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid rgb
 .wc-row.night .wc-time { color: var(--muted); }
 .wc-row .x { position: absolute; right: -4px; bottom: 0; width: 20px; height: 20px; opacity: 0; }
 .wc-row:hover .x, .wc-row .x:focus-visible { opacity: 1; }
-.size-s .wc-row .x { display: none; }
+/* Small: three cities, each on two tight lines. */
+.size-s .wc-list { gap: 2px; }
+.size-s .wc-row { padding: 1px 0; }
+.size-s .wc-name { font-size: 13px; }
+.size-s .wc-time { font-size: 16px; }
+.size-s .wc-off { font-size: 10.5px; line-height: 1.25; }
+.size-s .wc-row .x { bottom: auto; top: 1px; right: -4px; background: rgba(20, 25, 42, .92); border-radius: 10px; }
+.size-s.w-clock .w-add { margin: 0 0 4px; }
+.size-s.w-clock .w-head { gap: 4px; margin-right: 26px; }
+.size-s.w-clock .w-head-btn { width: 24px; height: 24px; }
 .size-t .wc-row, .size-l .wc-row { padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .size-t .wc-time, .size-l .wc-time { font-size: 22px; }
 .size-w .wc-list { flex-direction: row; gap: 12px; }

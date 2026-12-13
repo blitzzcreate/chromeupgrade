@@ -152,9 +152,9 @@
     render(w, body, ctx) {
       const d = w.data;
       d.zones = d.zones || [];
-      const max = { s: 2, t: 5, w: 4, l: 8 }[w.size];
+      const max = { s: 3, t: 5, w: 4, l: 8 }[w.size];
       const add = headBtn('Add a city', ICON.plus, () => { adding.add(w.id); ctx.refresh(); body.querySelector('input').focus(); });
-      body.append(head(w, 'World clock', d.zones.length < 12 && w.size !== 's' ? add : null));
+      body.append(head(w, 'World clock', d.zones.length < 12 && !adding.has(w.id) ? add : null));
       if (adding.has(w.id) || !d.zones.length) {
         const input = el('input', { type: 'text', placeholder: 'City', 'aria-label': 'City to add', autocomplete: 'off' });
         const msg = el('div', { class: 'form-err', role: 'alert' });
@@ -188,7 +188,7 @@
     },
     menu: (w, ctx) => (w.data.zones.length < 12 ? [{
       label: 'Add a city', icon: ICON.plus,
-      action: () => { if (w.size === 's') { A.toast('Make it bigger to add more cities.'); return; } adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); },
+      action: () => { adding.add(w.id); ctx.refresh(); const i = document.querySelector(`[data-id="${w.id}"] input`); if (i) i.focus(); },
     }] : []),
     tick(w, node) {
       const now = new Date();
