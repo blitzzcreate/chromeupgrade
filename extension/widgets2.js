@@ -391,19 +391,32 @@
     render(w, body, ctx) {
       const d = w.data;
       if (d.day !== dayKey()) { Object.assign(d, { day: dayKey(), water: 0, stretch: 0, eyes: 0, nextStretch: Date.now() + STRETCH_EVERY }); A.save(); }
-      const set = (patch) => { Object.assign(d, patch); ctx.save(); ctx.refresh(); };
+      const set = (patch) => {
+        Object.assign(d, patch);
+        const n = body.closest('[data-id]');
+        if (n) n.dataset.flip = Date.now(); // a full 4 seconds before the next flip after a tap
+        ctx.save(); ctx.refresh();
+      };
       const addWater = (n) => set({ water: Math.max(0, Math.min(d.goal * 2, d.water + n)) });
       const doStretch = () => set({ stretch: d.stretch + 1, nextStretch: Date.now() + STRETCH_EVERY });
+      const title = (text, extra) => el('div', { class: 'w-head' }, [el('span', { class: 'w-title', text }), extra ? meta(extra) : null]);
+      const eyes = () => set({ eyes: d.eyes + 1 });
+      // Small and wide flip between water, stretching and resting your eyes.
       if (w.size === 's') {
-        body.append(head(w, 'Water'), el('div', { class: 'wt-small' }, [
-          ringNode((d.water / d.goal) * 100, [el('b', { text: String(d.water) }), el('span', { text: `of ${d.goal}` })], 'wt-ring'),
-          el('div', { class: 'wt-pm' }, [iconBtn('Add a glass', ICON.plus, () => addWater(1), 'primary big', 18), iconBtn('Remove a glass', I.minus, () => addWater(-1), 'big', 18)]),
-        ]));
+        const small = (name, extra, n, goal, cls, btns) => [title(name, extra), el('div', { class: 'wt-small' }, [
+          ringNode((n / goal) * 100, [el('b', { text: String(n) }), el('span', { text: `of ${goal}` })], `wt-ring ${cls}`),
+          el('div', { class: 'wt-pm' }, btns),
+        ])];
+        body.append(...flipDeck(w, [
+          small(w.data.title || 'Water', 'glasses', d.water, d.goal, '', [iconBtn('Add a glass', ICON.plus, () => addWater(1), 'primary big', 18), iconBtn('Remove a glass', I.minus, () => addWater(-1), 'big', 18)]),
+          small('Stretch', untilStretch(d) ? `in ${untilStretch(d)} min` : 'now', d.stretch, STRETCH_GOAL, 'st', [iconBtn('I stretched', ICON.check, doStretch, 'primary big', 18)]),
+          small('Eyes', '20 s far away', d.eyes, EYES_GOAL, 'ey', [iconBtn('I rested my eyes', ICON.check, eyes, 'primary big', 18)]),
+        ], 'whole'));
         return;
       }
       if (w.size === 'w') {
-        body.append(
-          head(w, 'Water', meta(`${d.water} of ${d.goal} glasses`)),
+        const waterPage = [
+          title(w.data.title || 'Water', `${d.water} of ${d.goal} glasses`),
           el('div', { class: 'wt-glasses' }, [
             ...Array.from({ length: d.goal }, (_, i) => el('button', {
               type: 'button', class: `wt-glass${i < d.water ? ' on' : ''}`, 'aria-label': `${i + 1} glass${i ? 'es' : ''}`, 'aria-pressed': String(i < d.water),
@@ -416,7 +429,20 @@
             el('span', { class: 'wt-btext' }, [el('b', { class: 'wt-next', text: stretchText(d) }), el('span', { text: `${d.stretch} of ${STRETCH_GOAL} breaks taken today` })]),
             el('button', { type: 'button', class: 'btn small ghost', text: untilStretch(d) ? 'Take it now' : 'Done', onclick: doStretch }),
           ]),
-        );
+        ];
+        const eyesPage = [
+          title('Rest your eyes', `${d.eyes} of ${EYES_GOAL} today`),
+          el('div', { class: 'wt-glasses wt-eyes' }, Array.from({ length: EYES_GOAL }, (_, i) => el('button', {
+            type: 'button', class: `wt-glass${i < d.eyes ? ' on' : ''}`, 'aria-label': `${i + 1} eye break${i ? 's' : ''}`, 'aria-pressed': String(i < d.eyes),
+            onclick: () => set({ eyes: d.eyes === i + 1 ? i : i + 1 }),
+          }, icon(I.eye, 22)))),
+          el('div', { class: 'wt-break x-foot' }, [
+            el('span', { class: 'wt-bicon ey' }, icon(I.eye, 20)),
+            el('span', { class: 'wt-btext' }, [el('b', { text: 'Every 20 minutes' }), el('span', { text: 'look 20 feet away for 20 seconds' })]),
+            el('button', { type: 'button', class: 'btn small ghost', text: 'Done', onclick: eyes }),
+          ]),
+        ];
+        body.append(...flipDeck(w, [waterPage, eyesPage], 'whole'));
         return;
       }
       const row = (ic, name, n, goal, sub, color, add) => el('div', { class: 'wt-count' }, [
@@ -437,6 +463,9 @@
       if (a && a.textContent !== stretchText(d)) A.fillWidget(w);
       const b = node.querySelector('.wt-next2');
       if (b && !b.textContent.endsWith(untilStretch(d) ? `next in ${untilStretch(d)} min` : 'time for one')) A.fillWidget(w);
+      const c = node.querySelector('.wt-ring.st');
+      if (c) { const h = c.closest('.flip-slide').querySelector('.w-meta'); if (h && h.textContent !== (untilStretch(d) ? `in ${untilStretch(d)} min` : 'now')) A.fillWidget(w); }
+      flipTick(w, node);
     },
     menu: (w, ctx) => [{ label: 'Glasses a day', choices: [[6, '6'], [8, '8'], [10, '10'], [12, '12']], get: () => w.data.goal, set: (v) => { w.data.goal = v; ctx.save(); ctx.refresh(); } }],
   };

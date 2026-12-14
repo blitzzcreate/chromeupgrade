@@ -930,3 +930,9 @@ body.dock-shelf .dock-sep { height: calc(var(--tile) * .75); margin: 0 2px 4px; 
 .aq-bars { flex: 1; display: flex; align-items: flex-end; gap: 3px; min-height: 0; margin-top: 6px; }
 .aq-bars span { flex: 1; border-radius: 3px 3px 1px 1px; opacity: .9; }
 .aq-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin: 3px 0 4px; }
+.wt-ring.st svg circle:last-of-type { stroke: #ffc98a; }
+.wt-ring.ey svg circle:last-of-type { stroke: #c4b5fd; }
+.wt-eyes { justify-content: space-around; }
+.wt-eyes .wt-glass.on { color: #c4b5fd; }
+.wt-eyes .wt-glass.on svg path { fill: none; }
+.wt-bicon.ey { color: #c4b5fd; }
