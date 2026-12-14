@@ -74,15 +74,15 @@ Downloads: https://github.com/blitzzcreate/chromeupgrade/releases/tag/latest
   Weather (with a 5-day forecast when wide), Calendar, Countdown and App folder. Drag a widget
   to move it; it snaps to a grid and stays clear of the clock, search and dock. Use the **···**
   button on a widget to resize it (small, tall, wide, large), rename it, or remove it (with undo).
-- **More widgets**: Recently visited (your last dozen sites, four at a time, flipping every 4 seconds), Open tabs (count, by site, close duplicates), Read later
-  (Chrome's reading list), Habits (one habit, a week of three, or a month; small and large flip through your habits every 4 seconds), Water and breaks,
-  Word and quote of the day (flips between the two), Calculator and unit converter, Year progress, Sunrise and sunset,
+- **More widgets**: Recently visited (your last dozen sites, four to a page), Open tabs (count, by site, close duplicates), Read later
+  (Chrome's reading list), Habits (one habit, a week of three, or a month; small and large have a page per habit), Water and breaks,
+  Word and quote of the day (a page each), Calculator and unit converter, Year progress, Sunrise and sunset,
   Air quality, Moon phase, Hourly forecast, Now playing (play, pause and skip for a Spotify,
-  YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance; flips through your symbols every 4 seconds, one at a time when small, three when wide) and Sports scores
-  (ESPN; flips through the top six games every 4 seconds, one at a time when small, three when wide), News headlines (RSS or Atom feeds you choose; flips through the five newest stories every 4 seconds), Currency (rates and a converter) and
-  Calendar agenda (your next event, then flips through the next few every 4 seconds). Recently visited, Read later, Now playing, Stocks, News
+  YouTube, YouTube Music or SoundCloud tab), Stocks and crypto (Yahoo Finance; a page per symbol when small, three to a page when wide) and Sports scores
+  (ESPN; the top six games, one to a page when small, three when wide), News headlines (RSS or Atom feeds you choose; a page for each of the five newest stories), Currency (rates and a converter) and
+  Calendar agenda (your next event, then a page for each of the next few). Recently visited, Read later, Now playing, Stocks, News
   and Calendar agenda are in the Chrome extension only.
-- **Widgets flip on their own**: any widget with more than fits flips to the next page every 4 seconds, with dots to show where you are. That covers Read later, Countdown (each date), Year progress (year, month, week, day), Open tabs (count, then top sites), Hourly forecast (four hours at a time), Weather (now, then the next three days), World clock (when you have more cities than fit), Sunrise and sunset (today, right now, tomorrow), Moon phase (tonight, then the next full and new moons), Air quality (now, what is in the air, the next 12 hours), Water and breaks (water, stretch, eyes), Currency (your pair, then four other big currencies), plus Stocks, Sports scores, News, Calendar agenda, Habits and Recently visited.
+- **Widget pages**: any widget with more than fits has pages you scroll through (mouse wheel or trackpad), with dots to show where you are. Turn on **Auto-scroll** in a widget's ··· menu and it glides smoothly to the next page every 4 seconds, looping back to the start; it's off unless you turn it on, and each widget has its own setting. Pages cover Read later, Countdown (each date), Year progress (year, month, week, day), Open tabs (count, then top sites), Hourly forecast (four hours at a time), Weather (now, then the next three days), World clock (when you have more cities than fit), Sunrise and sunset (today, right now, tomorrow), Moon phase (tonight, then the next full and new moons), Air quality (now, what is in the air, the next 12 hours), Water and breaks (water, stretch, eyes), Currency (your pair, then four other big currencies), plus Stocks, Sports scores, News, Calendar agenda, Habits and Recently visited.
 - **Widget stacks**: drag a widget onto another of the same size (it glows) to stack them in one
   spot, like iOS. Scroll on the stack, or use the dots on its right edge (arrow keys work too), to
   flip through. The stack's ··· menu has the options of the widget it's showing, plus **Take it out

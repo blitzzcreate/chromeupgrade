@@ -1217,6 +1217,12 @@
     if (!state.data) return;
     for (const w of allWidgets(cur())) if (w.type === type) fillWidget(w);
   }
+  // Widgets with more than one page can glide through them on their own. Off unless you turn it on.
+  function scrollChoice(w) {
+    const node = document.querySelector(`#board [data-id="${w.id}"]`);
+    if (!node || node.querySelectorAll('.flip-slide:not(.flip-loop)').length < 2) return [];
+    return [{ label: 'Auto-scroll', choices: [['on', 'On'], ['off', 'Off']], get: () => (w.data.scroll ? 'on' : 'off'), set: (v) => { w.data.scroll = v === 'on'; node.dataset.flip = Date.now(); save(); } }];
+  }
   function widgetMenu(anchor, w) {
     if (w.type === 'stack') return stackMenu(anchor, w);
     const type = A.types[w.type];
@@ -1225,6 +1231,7 @@
     if (type.sizes.length > 1) {
       items.push({ label: 'Size', choices: type.sizes.map((s) => [s, SIZES[s][2]]), get: () => w.size, set: (v) => resizeWidget(w, v) });
     }
+    items.push(...scrollChoice(w));
     items.push(...(type.menu ? type.menu(w, ctx) : []));
     if (type.renamable) items.push({ label: 'Rename', icon: ICON.pencil, action: () => renameWidget(w) });
     items.push('sep', { label: 'Remove widget', icon: ICON.trash, danger: true, action: () => removeWidget(w) });
@@ -1405,6 +1412,7 @@
     const sizes = ['s', 't', 'w', 'l'].filter((sz) => w.data.items.every((c) => A.types[c.type] && A.types[c.type].sizes.includes(sz)));
     if (sizes.length > 1) items.push({ label: 'Size', choices: sizes.map((sz) => [sz, SIZES[sz][2]]), get: () => w.size, set: (v) => resizeWidget(w, v) });
     items.push({ label: 'Rotate', choices: [['on', 'Auto'], ['off', 'Off']], get: () => (w.data.auto === false ? 'off' : 'on'), set: (v) => { w.data.auto = v === 'on'; save(); } });
+    items.push(...scrollChoice(child));
     items.push(...(type.menu ? type.menu(child, ctxFor(child)) : []));
     if (type.renamable) items.push({ label: 'Rename', icon: ICON.pencil, action: () => renameWidget(child) });
     items.push('sep', { label: `Take ${child.data.title || type.name} out of the stack`, icon: ICON.open, action: () => takeOut(w, child) });
@@ -1475,7 +1483,13 @@
       let last = 0;
       view.addEventListener('wheel', (e) => {
         // Let lists inside the widget scroll first.
-        for (let n = e.target; n && n !== view; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return;
+        // (Only while they still have room to scroll that way; at the end, the stack moves on.)
+        for (let n = e.target; n && n !== view; n = n.parentElement) {
+          if (n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY)) {
+            const room = e.deltaY > 0 ? n.scrollTop + n.clientHeight < n.scrollHeight - 2 : n.scrollTop > 2;
+            if (room && !(n.classList.contains('flip-deck') && e.deltaY > 0 && n.scrollTop + 2 * n.clientHeight >= n.scrollHeight - 2)) return;
+          }
+        }
         if (Math.abs(e.deltaY) < 4) return;
         e.preventDefault();
         const now = Date.now();

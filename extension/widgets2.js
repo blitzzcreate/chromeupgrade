@@ -66,38 +66,63 @@
     if (Date.now() - last > every) { node.dataset.at = Date.now(); A.fillWidget(w); }
   };
 
-  /* ---------- flipping through pages on their own (every widget that has more than it can show) ---------- */
+  /* ---------- pages you scroll through (every widget that has more than it can show) ---------- */
+  // A deck is a short vertical scroller with one page per screen; scroll it yourself, or turn on
+  // Auto-scroll in the widget's menu and it glides to the next page every 4 seconds.
   const flipPage = new Map(), FLIP_EVERY = 4000;
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // pages: one array of nodes per page. Returns the deck and, with more than one page, its dots.
   function flipDeck(w, pages, cls = '') {
-    const at = Math.min(flipPage.get(w.id) || 0, pages.length - 1);
-    const deck = el('div', { class: `flip-deck ${cls}` }, pages.map((kids, i) => {
-      const slide = el('div', { class: `flip-slide${i === at ? ' on' : ''}`, 'aria-hidden': String(i !== at) }, kids);
-      if (i !== at) slide.inert = true;
-      return slide;
-    }));
-    const dots = pages.length > 1 ? el('div', { class: 'flip-dots', 'aria-hidden': 'true' }, pages.map((_, i) => el('i', { class: i === at ? 'on' : '' }))) : null;
-    return dots ? [deck, dots] : [deck];
+    const n = pages.length, at = Math.min(flipPage.get(w.id) || 0, n - 1);
+    const slides = pages.map((kids, i) => el('div', { class: `flip-slide${i === at ? ' on' : ''}` }, kids));
+    const deck = el('div', { class: `flip-deck ${cls}`, tabindex: n > 1 ? '-1' : null }, slides);
+    if (n < 2) return [deck];
+    // A copy of the first page at the end, so auto-scroll can keep going down and loop without a jump back.
+    const loop = slides[0].cloneNode(true);
+    loop.classList.add('flip-loop'); loop.classList.remove('on'); loop.inert = true; loop.setAttribute('aria-hidden', 'true');
+    deck.append(loop);
+    const dots = el('div', { class: 'flip-dots', 'aria-hidden': 'true' }, pages.map((_, i) => el('i', { class: i === at ? 'on' : '' })));
+    const mark = (i) => {
+      flipPage.set(w.id, i);
+      slides.forEach((sl, k) => sl.classList.toggle('on', k === i));
+      dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
+    };
+    let settle = 0;
+    deck.addEventListener('scroll', () => {
+      const h = deck.clientHeight || 1, i = Math.round(deck.scrollTop / h);
+      mark(i >= n ? 0 : i);
+      clearTimeout(settle);
+      // Resting on the copy of the first page: quietly move to the real one.
+      settle = setTimeout(() => { if (Math.round(deck.scrollTop / h) >= n) deck.scrollTo({ top: 0, behavior: 'instant' }); }, 160);
+    }, { passive: true });
+    // You scrolled it yourself: wait a full 4 seconds before auto-scroll moves on.
+    const held = () => { const node = deck.closest('[data-id]'); if (node) node.dataset.flip = Date.now(); };
+    deck.addEventListener('wheel', held, { passive: true });
+    deck.addEventListener('touchstart', held, { passive: true });
+    requestAnimationFrame(() => { if (at) deck.scrollTo({ top: at * deck.clientHeight, behavior: 'instant' }); });
+    return [deck, dots];
   }
   function flipTick(w, node) {
-    if (document.hidden) return;
-    const slides = node.querySelectorAll('.flip-slide');
+    if (!w.data || !w.data.scroll || document.hidden) return;
+    const deck = node.querySelector('.flip-deck');
     const act = document.activeElement;
-    if (slides.length < 2 || (node.contains(act) && act.matches('input, textarea, select'))) return;
+    if (!deck || deck.querySelectorAll('.flip-slide:not(.flip-loop)').length < 2 || (node.contains(act) && act.matches('input, textarea, select'))) return;
     const last = +node.dataset.flip || 0;
     if (!last) { node.dataset.flip = Date.now(); return; }
     if (Date.now() - last < FLIP_EVERY) return;
     flipGo(w, node, (flipPage.get(w.id) || 0) + 1);
   }
-  // Show page `to` (wrapping) now, and start the 4 seconds over.
+  // Glide to page `to` (wrapping forward through the copy of the first page), and start the 4 seconds over.
   function flipGo(w, node, to) {
-    const slides = node.querySelectorAll('.flip-slide');
-    if (!slides.length) return;
-    const next = ((to % slides.length) + slides.length) % slides.length;
+    const deck = node.querySelector('.flip-deck');
+    if (!deck) return;
+    const n = deck.querySelectorAll('.flip-slide:not(.flip-loop)').length;
+    if (n < 2) return;
     node.dataset.flip = Date.now();
-    flipPage.set(w.id, next);
-    slides.forEach((sl, i) => { sl.classList.toggle('on', i === next); sl.setAttribute('aria-hidden', String(i !== next)); sl.inert = i !== next; });
-    node.querySelectorAll('.flip-dots i').forEach((d, i) => d.classList.toggle('on', i === next));
+    const cur = flipPage.get(w.id) || 0;
+    const target = to >= n && cur === n - 1 ? n : ((to % n) + n) % n; // n = the copy, then the scroll handler hops to the top
+    flipPage.set(w.id, target % n);
+    deck.scrollTo({ top: target * deck.clientHeight, behavior: calm() ? 'instant' : 'smooth' });
   }
   A.flip = { deck: flipDeck, tick: flipTick, go: flipGo, page: flipPage };
 
